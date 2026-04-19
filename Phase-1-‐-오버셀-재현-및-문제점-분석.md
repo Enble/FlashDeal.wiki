@@ -1,3 +1,10 @@
+> **Phase 1 — 오버셀 문제 분석 및 개선 방향**
+> 
+> 작성일: 2026-04-15  
+> 대상 브랜치: feat/3
+
+---
+
 # 1. 개요
 
 Phase 1의 목표는 **동시성 제어를 적용하지 않은 상태에서 어떤 문제가 발생하는지 직접 재현하고 수치로 기록하는 것**이다.
@@ -154,8 +161,6 @@ DB 주문 건수     : 38
 > 즉 19건의 주문은 재고를 차감하지 않고 order record만 남긴 셈이다.
 > 이것이 lost update로 인한 데이터 정합성 오류의 직접적인 증거다.
 
----
-
 ## 4-2. 방법 2 — JMeter 부하 테스트
 
 **목적**: 실제 HTTP 서버 환경에서 TPS, 응답시간, 에러율 측정 (Phase 간 비교 기준값 확보)  
@@ -175,15 +180,11 @@ DB 주문 건수     : 38
 
 <!-- 스크린샷: JMeter Summary Report -->
 
----
-
 ### jp@gc - Transactions per Second 결과
 
 - 트랜잭션 실패가 성공에 비해 눈에 띄게 상승하는 그래프 확인
 
 <!-- 스크린샷: jp@gc TPS 그래프 -->
-
----
 
 ## 4-3. 방법 3 — Grafana 모니터링
 
@@ -195,8 +196,6 @@ DB 주문 건수     : 38
 - 전체: 172 req/s, 성공: 62 req/s, 실패: 110 req/s
 
 <!-- 스크린샷: HTTP Throughput 패널 -->
-
----
 
 ### HTTP Response Time
 
@@ -212,8 +211,6 @@ DB 주문 건수     : 38
 
 <!-- 스크린샷: HTTP Response Time 패널 -->
 
----
-
 ### HikariCP Connections
 
 - Idle: 10으로 고정 (Prometheus 스크레이프 간격 15s로 인해 피크 순간을 놓침)
@@ -221,8 +218,6 @@ DB 주문 건수     : 38
 - **Acquire Max: 118ms** (테스트 후 약 3분간 유지) → 실제 커넥션 대기가 발생했음을 간접 증명
 
 <!-- 스크린샷: HikariCP Connections 패널 -->
-
----
 
 ### HTTP Error Rate
 
@@ -233,8 +228,6 @@ DB 주문 건수     : 38
 > Grafana는 Spring Boot가 수신한 요청 기준. 약 19%p 차이가 서버 진입 전 실패에 해당한다.
 
 <!-- 스크린샷: HTTP Error Rate 패널 -->
-
----
 
 ### JVM CPU Usage
 
