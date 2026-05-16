@@ -214,7 +214,12 @@ assertThat(issuanceCount).isEqualTo(TOTAL_QUANTITY);  // PASS
 ### jp@gc — Transactions per Second
 
 - **락 없는 버전**: 처음 2초 전부 success (~95 TPS), 3초부터 전부 failure
+
+![phase4-1-jpgc](https://github.com/user-attachments/assets/fb251f2c-54d9-45a2-865a-d49007079a24)
+
 - **Redisson 락**: 처음 3초 전부 success (~80 TPS), 4초부터 전부 failure
+
+![phase4-2-jpgc](https://github.com/user-attachments/assets/a7ed7aaf-1796-48d6-9b1b-6544bfc835f5)
 
 Redisson에서 성공 구간이 더 길고 TPS가 낮은 이유: 락 직렬화로 단위 시간당 처리 가능한 건수가 줄었기 때문이다.
 
@@ -237,6 +242,14 @@ CLIENT_ERROR (400) : 200건
 ---
 
 ## 3-4. Grafana 모니터링
+
+- 락 없는 버전
+
+![phase4-1-grafana](https://github.com/user-attachments/assets/096244f4-a35a-43ef-ba2b-1cccb36d53ce)
+
+- Redisson 락
+
+![phase4-2-grafana](https://github.com/user-attachments/assets/3c8a6bb0-9e1a-4777-8f65-4ebde1344d05)
 
 ### HTTP Throughput (req/s)
 
