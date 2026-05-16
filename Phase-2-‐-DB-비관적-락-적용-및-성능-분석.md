@@ -141,8 +141,6 @@ DB 주문 건수     : 100
 | Average 응답시간 | 734 ms | **2,075 ms** | +2.8배 |
 | Error % | 82.95% | **0%** | 데드락 해소 ✅ |
 
-<!-- 스크린샷: JMeter Summary Report (Phase 2) -->
-
 ---
 
 ### jp@gc - Transactions per Second 결과
@@ -151,7 +149,7 @@ DB 주문 건수     : 100
 - 중후반부 안정 구간에서 약 120 tx/sec 유지
 - Phase 1의 실패 급등 패턴이 완전히 사라짐
 
-<!-- 스크린샷: jp@gc TPS 그래프 (Phase 2) -->
+![phase2-jp-gc](https://github.com/user-attachments/assets/9738111d-4020-4ba5-bf61-035e99592446)
 
 ---
 
@@ -164,7 +162,7 @@ DB 주문 건수     : 100
 
 - 최대: 107 req/s (JMeter 집계 81.1/sec와의 차이는 순간 피크 vs 전체 평균)
 
-<!-- 스크린샷: HTTP Throughput 패널 (Phase 2) -->
+![phase2-grafana](https://github.com/user-attachments/assets/ffba5634-864b-4b32-b277-023bd67fad91)
 
 ---
 
