@@ -61,4 +61,4 @@
 | [[Phase 3 - Redis DECR 적용 및 성능 분석\|Phase-3-‐-Redis-DECR-적용-및-성능-분석]] | DECR 원자 연산 + Lua script + 보상 트랜잭션 |
 | [[Phase 4 - Redisson 분산 락으로 쿠폰 발급 및 동시성 제어\|Phase-4-‐-Redisson-분산-락으로-쿠폰-발급-및-동시성-제어]] | tryLock으로 다단계 임계 구역 보호 |
 | [[Phase 5 - Kafka 비동기 후처리로 주문 응답시간 분리\|Phase-5-‐-Kafka-비동기-후처리로-주문-응답시간-분리]] | afterCommit 이벤트 발행, DLT 장애 격리 |
-| [[Phase 6 - Spring AI 기반 이상 주문 탐지 / 자동 리포트 생성\|Phase-6-‐-Spring-AI-기반-이상-주문-탐지---자동-리포트-생성]] | 룰 필터 + OpenAI API 이상 탐지 리포트 |
+| [[Phase 6 - Spring AI 기반 이상 주문 탐지 / 자동 리포트 생성\|Phase 6 ‐ Kafka 파이프라인 위 Spring AI 기반 이상 주문 탐지]] | 룰 필터 + OpenAI API 이상 탐지 리포트 |
