@@ -132,8 +132,6 @@ DB 주문 건수     : 100
 | Average 응답시간 | 734 ms | 2,075 ms | **44 ms** | -98% |
 | Error % | 82.95% | 0% | **0%** | 유지 ✅ |
 
-<!-- 스크린샷: JMeter Summary Report (Phase 3) -->
-
 ---
 
 ### jp@gc - Transactions per Second 결과
@@ -141,7 +139,7 @@ DB 주문 건수     : 100
 - 성공 트랜잭션이 완만히 상승하며 평균 **405 TPS** 유지
 - 실패 0 — 에러 없는 안정적인 처리
 
-<!-- 스크린샷: jp@gc TPS 그래프 (Phase 3) -->
+![phase3-jpgc](https://github.com/user-attachments/assets/a4f7d104-2596-41db-9a49-b1324bcbc6f6)
 
 ---
 
@@ -156,7 +154,7 @@ JMeter는 전체 테스트 구간(~5초)의 평균 처리량을 보고하고,
 Grafana는 Prometheus 15초 스크레이프 창 안에서의 순간 최대값을 보여준다.
 총 요청 2,000건이 약 5초에 집중되면, 15초 창으로 평균을 내면 실제보다 낮게 측정된다.
 
-<!-- 스크린샷: HTTP Throughput 패널 (Phase 3) -->
+![phase3-grafana](https://github.com/user-attachments/assets/e55cbb86-40cc-40d0-8910-6375355ab955)
 
 ---
 
