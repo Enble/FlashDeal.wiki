@@ -107,7 +107,7 @@ InnoDB는 FK 제약 체크 시 부모 row에 공유 락(S lock)을 암묵적으�
 
 ## 3-3. HikariCP Connection Contention
 
-HikariCP 기본 풀 크기는 10이다(`maximumPoolSize` 기본값). 200개 스레드가 동시에 요청을 보내면:
+HikariCP 기본 풀 크기는 10이다(`maximumPoolSize` 기본값). 200개 스레드가 동시에 요청을 보내면...
 
 > "This property controls the maximum size that the pool is allowed to reach... **Default: 10**"
 >
@@ -171,24 +171,22 @@ DB 주문 건수     : 38
 | Average 응답시간 | 734 ms |
 | Error % | 82.95% |
 
-<!-- 스크린샷: JMeter Summary Report -->
-
 ### jp@gc - Transactions per Second 결과
 
 - 트랜잭션 실패가 성공에 비해 눈에 띄게 상승하는 그래프 확인
 
-<!-- 스크린샷: jp@gc TPS 그래프 -->
+![phase1-jp-gc](https://github.com/user-attachments/assets/b9bf9e3f-9031-4767-b71a-540f4f125859)
 
 ## 4-3. 방법 3 — Grafana 모니터링
 
 **대시보드**: FlashDeal - Phase Comparison  
 **측정 시점**: JMeter 테스트 실행 중
 
+![phase1-grafana](https://github.com/user-attachments/assets/4a2353e0-a813-4e5e-a422-a982c711ae72)
+
 ### HTTP Throughput (req/s)
 
 - 전체: 172 req/s, 성공: 62 req/s, 실패: 110 req/s
-
-<!-- 스크린샷: HTTP Throughput 패널 -->
 
 ### HTTP Response Time
 
@@ -202,15 +200,11 @@ DB 주문 건수     : 38
 > JMeter Avg(734ms) - Grafana Avg(19.4ms) = **약 715ms**가 서버 외부에서 소비된 시간이다.
 > 이 715ms는 주로 HikariCP 커넥션 획득 대기 시간이다.
 
-<!-- 스크린샷: HTTP Response Time 패널 -->
-
 ### HikariCP Connections
 
 - Idle: 10으로 고정 (Prometheus 스크레이프 간격 15s로 인해 피크 순간을 놓침)
 - Active: 측정 구간 동안 ≈ 0
 - **Acquire Max: 118ms** (테스트 후 약 3분간 유지) → 실제 커넥션 대기가 발생했음을 간접 증명
-
-<!-- 스크린샷: HikariCP Connections 패널 -->
 
 ### HTTP Error Rate
 
@@ -219,8 +213,6 @@ DB 주문 건수     : 38
 > **JMeter(82.95%)와 Grafana(63.7%) 에러율 차이**:  
 > JMeter는 Spring Boot에 도달하지 못한 요청(Tomcat accept queue 초과 등)까지 포함.  
 > Grafana는 Spring Boot가 수신한 요청 기준. 약 19%p 차이가 서버 진입 전 실패에 해당한다.
-
-<!-- 스크린샷: HTTP Error Rate 패널 -->
 
 ### JVM CPU Usage
 
@@ -261,12 +253,8 @@ InnoDB는 외래 키 제약을 검사할 때 부모 row에 **공유 락(S lock)*
 > **실제 확인**: JMeter 테스트 후 `SHOW ENGINE INNODB STATUS`의 `LATEST DETECTED DEADLOCK`을 조회한 결과,
 > 위 메커니즘이 그대로 기록되어 있었다.
 >
-> ```
-> Tx A: HOLDS product id=1 에 S lock  /  WAITING X lock
->        → UPDATE product SET stock_quantity=9645 WHERE id=1
-> Tx B: HOLDS product id=1 에 S lock  /  WAITING X lock
->        → UPDATE product SET stock_quantity=9645 WHERE id=1
-> ```
+> ![deadlock1](https://github.com/user-attachments/assets/a881d42d-4b54-41a9-a27f-052eb409b1ac)
+> ![deadlock2](https://github.com/user-attachments/assets/3a65179a-ff28-46a1-9776-7c24671d1548)
 >
 > 두 트랜잭션이 동일한 product row에 S lock을 보유한 채 X lock을 요구하다 데드락이 발생했다.
 > 또한 양쪽이 `stock_quantity=9645`로 **동일한 값을 쓰려 했다**는 점에서 lost update도 동시에 확인된다.
