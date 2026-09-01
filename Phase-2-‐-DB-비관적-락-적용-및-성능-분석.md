@@ -1,3 +1,5 @@
+> **Phase 2 — SELECT FOR UPDATE로 데드락 해소와 DB 락 성능 비용 측정**
+
 # 1. 개요
 
 Phase 2의 목표는 두 가지다.
@@ -7,8 +9,6 @@ Phase 2의 목표는 두 가지다.
 
 "DB 락으로 정합성을 보장할 수 있다"는 이론적 이해에 그치지 않고,
 실제 측정값으로 한계를 증명한 뒤 다음 단계의 근거로 삼는다.
-
----
 
 # 2. 구현 — SELECT FOR UPDATE 적용
 
@@ -84,8 +84,6 @@ t9                                       COMMIT
 결과: 주문 2건 생성, 재고 차감 2건 (100 → 98) — 정합성 보장
 ```
 
----
-
 # 3. 검증
 
 ## 3-1. 방법 1 — 동시성 통합 테스트 (`OrderConcurrencyTest`)
@@ -121,8 +119,6 @@ DB 주문 건수     : 100
 > **해석**: 재고(100개)만큼 정확히 주문이 생성되고, 나머지 100개 요청은 `OutOfStockException`으로 거부됐다.
 > Phase 1에서 38건 주문 / 19개 차감이던 2:1 불일치가 완전히 해소됐다.
 
----
-
 ## 3-2. 방법 2 — JMeter 부하 테스트
 
 **목적**: Phase 1과 동일한 조건에서 TPS, 응답시간, 에러율 비교  
@@ -141,8 +137,6 @@ DB 주문 건수     : 100
 | Average 응답시간 | 734 ms | **2,075 ms** | +2.8배 |
 | Error % | 82.95% | **0%** | 데드락 해소 ✅ |
 
----
-
 ### jp@gc - Transactions per Second 결과
 
 - 테스트 전 구간에서 실패 0, 성공 트랜잭션만 기록
@@ -150,8 +144,6 @@ DB 주문 건수     : 100
 - Phase 1의 실패 급등 패턴이 완전히 사라짐
 
 ![phase2-jp-gc](https://github.com/user-attachments/assets/9738111d-4020-4ba5-bf61-035e99592446)
-
----
 
 ## 3-3. 방법 3 — Grafana 모니터링
 
@@ -164,8 +156,6 @@ DB 주문 건수     : 100
 
 ![phase2-grafana](https://github.com/user-attachments/assets/ffba5634-864b-4b32-b277-023bd67fad91)
 
----
-
 ### HTTP Response Time
 
 | 지표 | Phase 1 | Phase 2 | 변화 |
@@ -176,8 +166,6 @@ DB 주문 건수     : 100
 
 <!-- 스크린샷: HTTP Response Time 패널 (Phase 2) -->
 
----
-
 ### HikariCP Connections
 
 | 지표 | Phase 1          | Phase 2 |
@@ -186,8 +174,6 @@ DB 주문 건수     : 100
 | Pending | ≈ 0 | **187** (피크) |
 
 <!-- 스크린샷: HikariCP Connections 패널 (Phase 2) -->
-
----
 
 ### HikariCP Connection Acquire Time (ms)
 
@@ -209,15 +195,11 @@ DB 주문 건수     : 100
 
 <!-- 스크린샷: HikariCP Acquire Time 패널 (Phase 2) -->
 
----
-
 ### HTTP Error Rate
 
 - **0%** — 데드락 및 DB 오류 완전 해소
 
 <!-- 스크린샷: HTTP Error Rate 패널 (Phase 2) -->
-
----
 
 ### JVM CPU Usage
 
@@ -230,8 +212,6 @@ DB 주문 건수     : 100
 > Process CPU 5.75%는 Spring Boot 프로세스 자체의 CPU 점유율로, 락 대기(I/O wait)가 주된 병목임을 간접적으로 보여준다.
 
 <!-- 스크린샷: JVM CPU Usage 패널 (Phase 2) -->
-
----
 
 # 4. 측정 결과 해석
 
@@ -250,8 +230,6 @@ COMMIT 시 product UPDATE → X lock 요구
 트랜잭션 시작 시점에 product row에 X lock을 선점하므로,
 이후 INSERT와 UPDATE 모두 같은 트랜잭션 안에서 이미 보유한 락으로 진행된다.
 다른 트랜잭션은 COMMIT 전까지 같은 row의 FOR UPDATE에서 블로킹되어 경쟁 자체가 없어진다.
-
----
 
 ## 4-2. TPS 54% 하락, P99 65배 증가의 원인
 
@@ -296,8 +274,6 @@ B는 커넥션을 잡으면 곧바로 X lock도 잡을 수 있다.
 
 P99 5.36s는 대기열 후미 요청이 앞선 40여 개의 트랜잭션이 순차 완료될 때까지 기다린 결과로, 측정값과 계산이 부합한다.
 
----
-
 ## 4-3. Grafana avg 1.78s ≈ JMeter avg 2.075s
 
 Phase 1에서는 JMeter avg(734ms) - Grafana avg(19ms) = **715ms**의 큰 차이가 있었다.
@@ -313,8 +289,6 @@ Phase 1에서 Grafana avg가 19ms로 낮았던 이유는 **빠른 실패** 때�
 
 Phase 2의 나머지 295ms는 Tomcat accept queue 대기, WSL2 네트워크, JMeter 클라이언트 처리 시간이다.
 
----
-
 ## 4-4. Phase 1 vs Phase 2 수치 요약
 
 | 지표 | Phase 1 | Phase 2 | 변화 |
@@ -325,8 +299,6 @@ Phase 2의 나머지 295ms는 Tomcat accept queue 대기, WSL2 네트워크, JMe
 | 에러율 | 82.95% | **0%** | 해소 ✅ |
 | HikariCP Pending 피크 | ≈ 0 | **187** | 병목 가시화 ✅ |
 | 데이터 정합성 | 불일치 | **일치** | 보장 ✅ |
-
----
 
 # 5. 문제 정리
 
@@ -342,8 +314,6 @@ Phase 2에서 정합성 문제와 데드락은 해소됐다. 그러나 새로운
 
 풀 크기를 늘려도 DB row 락의 직렬화 자체는 해소되지 않는다.
 근본 해결은 **DB에서 재고 차감을 원자적으로 처리하는 연산** 또는 **DB 외부에서 재고를 관리하는 구조**로 옮겨가는 것이다.
-
----
 
 # 6. 개선 방향
 
@@ -371,8 +341,6 @@ Redis의 단일 스레드 이벤트 루프는 DECR를 원자 연산으로 보장
 - DB와 Redis 간 일시적 불일치 가능성 (재고 차감과 DB 반영 사이 gap)
 - 구조 복잡도 증가
 
----
-
 ## 6-2. 단계별 비교 전략
 
 각 Phase에서 동일 JMeter 설정(200 threads × 10 loops)으로 측정하고, 아래 항목을 나란히 비교한다.
@@ -384,8 +352,6 @@ Redis의 단일 스레드 이벤트 루프는 DECR를 원자 연산으로 보장
 | 에러율 | 82.95% | **0%** | ? |
 | HikariCP Pending 피크 | ≈ 0 | **187** | ? |
 | 데이터 정합성 | 불일치 | **일치** | 일치 |
-
----
 
 # 7. 참고 자료
 
