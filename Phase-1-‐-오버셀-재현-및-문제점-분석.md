@@ -1,9 +1,9 @@
+> **Phase 1 — 동시성 제어 없는 기준값 측정: 오버셀과 데드락 재현**
+
 # 1. 개요
 
 Phase 1의 목표는 **동시성 제어를 적용하지 않은 상태에서 어떤 문제가 발생하는지 직접 재현하고 수치로 기록하는 것**이다.
 "오버셀이 발생할 수 있다"는 이론적 이해에 그치지 않고, 실제 코드와 측정값으로 문제를 증명한 뒤 다음 단계의 근거로 삼는다.
-
----
 
 # 2. 구현 — 동시성 제어 없는 주문 처리
 
@@ -27,22 +27,22 @@ POST /orders
 ```java
 @Transactional
 public OrderResponse placeOrder(OrderCreateRequest request) {
-    Product product = productRepository.findById(request.productId()).orElseThrow();
+  Product product = productRepository.findById(request.productId()).orElseThrow();
 
-    if (product.getStockQuantity() < request.quantity()) {
-        throw new OutOfStockException();  // ← 재고 확인 시점
-    }
+  if (product.getStockQuantity() < request.quantity()) {
+    throw new OutOfStockException();  // ← 재고 확인 시점
+  }
 
-    product.decreaseStock(request.quantity());  // ← 재고 차감 시점 (check와 update 사이 gap 존재)
-    Order order = Order.create(member, product, request.quantity());
-    return OrderResponse.from(orderRepository.save(order));
+  product.decreaseStock(request.quantity());  // ← 재고 차감 시점 (check와 update 사이 gap 존재)
+  Order order = Order.create(member, product, request.quantity());
+  return OrderResponse.from(orderRepository.save(order));
 }
 ```
 
 **Product.java**
 ```java
 public void decreaseStock(int quantity) {
-    this.stockQuantity -= quantity;  // 의도적으로 guard 없음 (Phase 1)
+  this.stockQuantity -= quantity;  // 의도적으로 guard 없음 (Phase 1)
 }
 ```
 
@@ -58,8 +58,6 @@ public void decreaseStock(int quantity) {
 > 첫 번째 트랜잭션은 이를 인식하지 못한 채 덮어쓴다.
 >
 > — [InnoDB Transaction Isolation Levels :: MySQL 8.0 Reference Manual](https://dev.mysql.com/doc/refman/8.0/en/innodb-transaction-isolation-levels.html)
-
----
 
 # 3. 문제 정의 — 왜 오버셀이 발생하는가
 
@@ -112,11 +110,10 @@ HikariCP 기본 풀 크기는 10이다(`maximumPoolSize` 기본값). 200개 스�
 > "This property controls the maximum size that the pool is allowed to reach... **Default: 10**"
 >
 > — [HikariCP README — maximumPoolSize](https://github.com/brettwooldridge/HikariCP#frequently-used)
-- 10개 스레드만 즉시 DB 커넥션을 획득
-- 190개 스레드는 커넥션을 기다림
-- 대기 중 트랜잭션이 길어질수록 queue가 쌓이고 전체 응답시간이 늘어남
 
----
+- 10개 스레드만 즉시 DB 커넥션을 획득한다.
+- 190개 스레드는 커넥션을 기다린다.
+- 대기 중 트랜잭션이 길어질수록 queue가 쌓이고 전체 응답시간이 늘어난다.
 
 # 4. 검증
 
@@ -129,8 +126,8 @@ HikariCP 기본 풀 크기는 10이다(`maximumPoolSize` 기본값). 200개 스�
 @Test
 @DisplayName("동시성 제어 없이 200개 요청을 동시에 처리하면 주문 수와 재고 차감량이 불일치한다.")
 void 동시_주문_시_데이터_정합성_오류_발생() throws InterruptedException {
-    // 200개 스레드 동시에 placeOrder 호출
-    // 검증: orderRepository.count() > (initialStock - finalStock)
+  // 200개 스레드 동시에 placeOrder 호출
+  // 검증: orderRepository.count() > (initialStock - finalStock)
 }
 ```
 
@@ -218,8 +215,6 @@ DB 주문 건수     : 38
 
 - 거의 변동 없음
 
----
-
 # 5. 측정 결과 해석
 
 ## 5-1. 82.95% 에러율의 원인
@@ -259,8 +254,6 @@ InnoDB는 외래 키 제약을 검사할 때 부모 row에 **공유 락(S lock)*
 > 두 트랜잭션이 동일한 product row에 S lock을 보유한 채 X lock을 요구하다 데드락이 발생했다.
 > 또한 양쪽이 `stock_quantity=9645`로 **동일한 값을 쓰려 했다**는 점에서 lost update도 동시에 확인된다.
 
----
-
 ## 5-2. JMeter Avg 734ms vs Grafana Avg 19.4ms
 
 서버 내부 처리 시간은 19ms에 불과하지만 클라이언트가 응답을 받기까지 734ms가 걸렸다.
@@ -293,8 +286,6 @@ HikariCP가 가장 큰 단일 기여 요인이지만 **전체 715ms의 20~50% �
 | HikariCP Acquire Max | 118 ms | 피크 커넥션 대기 |
 | 실제 재고 차감 / 성공 주문 | 19 / 38 | 통합 테스트 기준, 2:1 불일치 |
 
----
-
 # 6. 문제 정리
 
 | # | 문제 | 분류 |
@@ -302,8 +293,6 @@ HikariCP가 가장 큰 단일 기여 요인이지만 **전체 715ms의 20~50% �
 | 1 | 주문 건수 > 실제 재고 차감 (lost update) | 데이터 정합성 |
 | 2 | 동시 UPDATE 충돌로 대량 데드락 발생 → 82% 실패율 | 처리 안정성 |
 | 3 | HikariCP 커넥션 경합 → 응답시간 734ms | 성능 |
-
----
 
 # 7. 개선 방향
 
@@ -334,7 +323,7 @@ Optional<Product> findById(Long id);
 | HikariCP Pending | ≈ 0 (측정 안 됨) | 급등 예상 |
 
 DB 락은 트랜잭션이 product row를 점유하는 동안 다른 모든 트랜잭션을 블로킹한다.
-커넥션 풀(10개)이 모두 락 대기 상태의 트랜잭션으로 채워지면, HikariCP Pending이 증가하고 TPS가 감소한다.
+커넥션 풀(10개)이 모두 락 대기 상태의 트랜잭션으로 채워지면 HikariCP Pending이 증가하고 TPS가 감소한다.
 이것이 **"DB 락만으로는 고동시 환경을 감당하기 어렵다"는 근거**가 되고, Phase 3(Redis)로 넘어가는 정량적 이유가 된다.
 
 ## 7-2. Phase 3 — Redis DECR 원자 연산
@@ -366,8 +355,6 @@ DECR 결과가 0 미만이면 INCR로 되돌리고 OutOfStockException.
 | P99 응답시간 | 81.8ms | ? | ? |
 | 에러율 | 82.95% | ? | ? |
 | HikariCP Pending Max | ≈ 0 | ? | ? |
-
----
 
 # 8. 참고 자료
 
