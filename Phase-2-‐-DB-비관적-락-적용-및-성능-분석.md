@@ -4,13 +4,13 @@
 
 Phase 2의 목표는 두 가지다.
 
-1. `SELECT FOR UPDATE`(비관적 락)으로 Phase 1의 두 문제 — lost update와 InnoDB 데드락 — 를 해소한다.
+1. `SELECT FOR UPDATE`(비관적 락)으로 Phase 1의 두 문제인 lost update와 InnoDB 데드락을 해소한다.
 2. DB 락이 고동시 환경에서 어떤 성능 비용을 발생시키는지 수치로 기록한다.
 
 "DB 락으로 정합성을 보장할 수 있다"는 이론적 이해에 그치지 않고,
 실제 측정값으로 한계를 증명한 뒤 다음 단계의 근거로 삼는다.
 
-# 2. 구현 — SELECT FOR UPDATE 적용
+# 2. 구현: SELECT FOR UPDATE 적용
 
 ## 2-1. 핵심 흐름
 
@@ -86,7 +86,7 @@ t9                                       COMMIT
 
 # 3. 검증
 
-## 3-1. 방법 1 — 동시성 통합 테스트 (`OrderConcurrencyTest`)
+## 3-1. 방법 1: 동시성 통합 테스트 (`OrderConcurrencyTest`)
 
 **목적**: 비관적 락 적용 후 데이터 정합성을 코드 레벨에서 증명  
 **방식**: `ExecutorService` + `CountDownLatch`로 200개 스레드 동시 실행
@@ -119,7 +119,7 @@ DB 주문 건수     : 100
 > **해석**: 재고(100개)만큼 정확히 주문이 생성되고, 나머지 100개 요청은 `OutOfStockException`으로 거부됐다.
 > Phase 1에서 38건 주문 / 19개 차감이던 2:1 불일치가 완전히 해소됐다.
 
-## 3-2. 방법 2 — JMeter 부하 테스트
+## 3-2. 방법 2: JMeter 부하 테스트
 
 **목적**: Phase 1과 동일한 조건에서 TPS, 응답시간, 에러율 비교  
 **설정**:
@@ -145,7 +145,7 @@ DB 주문 건수     : 100
 
 ![phase2-jp-gc](https://github.com/user-attachments/assets/9738111d-4020-4ba5-bf61-035e99592446)
 
-## 3-3. 방법 3 — Grafana 모니터링
+## 3-3. 방법 3: Grafana 모니터링
 
 **대시보드**: FlashDeal - Phase Comparison  
 **측정 시점**: JMeter 테스트 실행 중
@@ -236,7 +236,7 @@ COMMIT 시 product UPDATE → X lock 요구
 Phase 2의 성능 비용은 **직렬화**에서 온다.
 
 Phase 1에서는 200개 트랜잭션이 동시에 product row를 읽고 동시에 UPDATE를 시도했다.
-대부분은 데드락으로 실패했지만, 성공한 트랜잭션들은 빠르게 처리됐다 — Grafana avg 19.4ms가 이를 보여준다.
+대부분은 데드락으로 실패했지만, 성공한 트랜잭션들은 빠르게 처리됐다. Grafana avg 19.4ms가 이를 보여준다.
 
 Phase 2에서는 X lock을 보유한 트랜잭션이 COMMIT하기 전까지 나머지 모두가 줄을 선다.
 HikariCP pending 187은 이 대기열을 수치로 보여준다.
@@ -285,7 +285,7 @@ Phase 1에서 715ms는 주로 HikariCP 대기 + Tomcat 큐 + 네트워크 오버
 Grafana는 Tomcat이 요청을 수신한 **이후**를 측정하므로, Tomcat 큐 대기와 네트워크 구간은 포함되지 않는다.
 그러나 HikariCP 대기는 요청 처리 도중 발생하므로 Grafana 측정 범위 **안**에 포함된다.
 
-Phase 1에서 Grafana avg가 19ms로 낮았던 이유는 **빠른 실패** 때문이다 — 데드락 발생 시 InnoDB가 즉시 롤백하므로 응답이 빠르게 반환됐다. 반면 Phase 2에서는 전 요청이 성공하면서 각각 락 대기 시간 전부가 Grafana 측정값에 포함됐다.
+Phase 1에서 Grafana avg가 19ms로 낮았던 이유는 **빠른 실패** 때문이다. 데드락 발생 시 InnoDB가 즉시 롤백하므로 응답이 빠르게 반환됐다. 반면 Phase 2에서는 전 요청이 성공하면서 각각 락 대기 시간 전부가 Grafana 측정값에 포함됐다.
 
 Phase 2의 나머지 295ms는 Tomcat accept queue 대기, WSL2 네트워크, JMeter 클라이언트 처리 시간이다.
 
@@ -308,7 +308,7 @@ Phase 2에서 정합성 문제와 데드락은 해소됐다. 그러나 새로운
 |---|------|------|
 | 1 | TPS 54% 하락 (177.7 → 81.1/s) | 성능 |
 | 2 | P99 응답시간 65배 증가 (81.8ms → 5.36s) | 성능 |
-| 3 | HikariCP Pending 187 — 커넥션 풀이 병목 | 성능 |
+| 3 | HikariCP Pending 187, 커넥션 풀이 병목 | 성능 |
 
 이 수치들은 공통적으로 같은 원인에서 비롯된다: **DB 락이 트랜잭션을 직렬화하면서 커넥션 풀 10개가 대기열을 소화하는 속도가 전체 처리량의 상한이 된다**.
 
@@ -317,7 +317,7 @@ Phase 2에서 정합성 문제와 데드락은 해소됐다. 그러나 새로운
 
 # 6. 개선 방향
 
-## 6-1. Phase 3 — Redis DECR 원자 연산
+## 6-1. Phase 3: Redis DECR 원자 연산
 
 **접근 방법**
 
