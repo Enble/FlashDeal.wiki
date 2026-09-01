@@ -36,7 +36,7 @@ LangChain의 `create_openai_tools_agent`, `with_structured_output`, `FAISS.from_
 Spring Boot가 `anomaly-detected` 토픽에 발행하면, Python `AnomalyConsumer`(aiokafka)가 이를 소비한다.
 Phase 5부터 Kafka 인프라가 이미 구성되어 있으므로 추가 인프라 없이 연결이 가능하다.
 
-## TDR-011: 2-step 파이프라인 — AgentExecutor + with_structured_output
+## TDR-011: 2-step 파이프라인(AgentExecutor + with_structured_output)
 
 **문제**: Agent가 도구를 실행하면서 동시에 구조화된 JSON을 반환하게 하려면?
 
@@ -83,9 +83,10 @@ Agent가 `search_similar_patterns(query)` 도구를 호출하면, 현재 이상 
 `OPENAI_API_KEY`가 설정되지 않은 경우 `_mock_mode = True`로 전환되어 FAISS 초기화를 건너뛴다.
 Mock 분석 결과를 반환하므로 API 키 없이도 파이프라인 전체 동작을 검증할 수 있다.
 
-## TDR-013: Spring-Python 직렬화 경계 — LocalDateTime ISO-8601 명시화
+## TDR-013: Spring-Python 직렬화 경계(LocalDateTime ISO-8601 명시화)
 
-**문제 발견 과정**:
+**문제 발견 과정**
+
 `AnomalyDetectedEvent`의 `OrderSummary.createdAt`을 `LocalDateTime` 타입으로 선언했더니,
 Jackson 기본 직렬화가 `LocalDateTime`을 배열로 변환하는 문제가 발생했다.
 
