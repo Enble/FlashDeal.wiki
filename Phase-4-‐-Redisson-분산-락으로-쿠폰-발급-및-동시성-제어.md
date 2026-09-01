@@ -1,3 +1,5 @@
+> **Phase 4 — Redisson 분산 락으로 쿠폰 선착순 동시성 제어**
+
 # 1. 개요
 
 Phase 3에서 Redis DECR 원자 연산으로 재고 차감 문제를 해결했다.
@@ -19,8 +21,6 @@ Phase 4의 목표는 다음과 같다.
 1. 동시성 제어 없이 쿠폰 발급 → oversell을 수치로 재현한다
 2. Redisson 분산 락으로 임계 구역 보호 → 정확한 수량 제한을 수치로 확인한다
 3. DB 락(`SELECT FOR UPDATE`) 대비 Redisson을 선택한 근거를 기록한다
-
----
 
 # 2. 구현
 
@@ -158,13 +158,11 @@ Phase 4 측정 결과 이 차이가 HikariCP acquire time에서 직접 확인됐
 > — [PhysicalConnectionHandlingMode :: Hibernate ORM Javadoc](https://docs.hibernate.org/stable/orm/javadocs/org/hibernate/resource/jdbc/spi/PhysicalConnectionHandlingMode.html)  
 > — [Spring Transaction and Connection Management (Vlad Mihalcea)](https://vladmihalcea.com/spring-transaction-connection-management/)
 
----
-
 # 3. 검증
 
 ## 3-1. 동시성 통합 테스트
 
-### CouponConcurrencyTest — 락 없는 버전 oversell 재현
+### CouponConcurrencyTest — 락 없는 버전에서 oversell 재현
 
 **설정**: 200 스레드, 쿠폰 한도 100, 스레드별 고유 memberId
 
@@ -180,7 +178,7 @@ Phase 4 측정 결과 이 차이가 HikariCP acquire time에서 직접 확인됐
 assertThat(issuanceCount).isGreaterThan(TOTAL_QUANTITY);  // PASS
 ```
 
-### CouponLockConcurrencyTest — Redisson 락 정합성 확인
+### CouponLockConcurrencyTest — Redisson 락으로 정합성 확인
 
 **설정**: 200 스레드, 쿠폰 한도 100, `issueWithLock()` 사용
 
@@ -193,8 +191,6 @@ assertThat(issuanceCount).isGreaterThan(TOTAL_QUANTITY);  // PASS
 ```java
 assertThat(issuanceCount).isEqualTo(TOTAL_QUANTITY);  // PASS
 ```
-
----
 
 ## 3-2. JMeter 부하 테스트
 
@@ -223,8 +219,6 @@ assertThat(issuanceCount).isEqualTo(TOTAL_QUANTITY);  // PASS
 
 Redisson에서 성공 구간이 더 길고 TPS가 낮은 이유: 락 직렬화로 단위 시간당 처리 가능한 건수가 줄었기 때문이다.
 
----
-
 ## 3-3. Prometheus 실측 — 핵심 지표
 
 Prometheus에서 직접 카운터를 확인해 발급 건수를 검증했다.
@@ -238,8 +232,6 @@ CLIENT_ERROR (400) : 199건
 SUCCESS (201) : 300건  ← 정확히 한도
 CLIENT_ERROR (400) : 200건
 ```
-
----
 
 ## 3-4. Grafana 모니터링
 
@@ -257,8 +249,6 @@ CLIENT_ERROR (400) : 200건
 |------|------------|------------|
 | 피크 TPS | 8.80 req/s | 6.33 req/s |
 
----
-
 ### HTTP Response Time
 
 | 지표 | 락 없는 버전 | Redisson 락 | 변화 |
@@ -273,13 +263,9 @@ CLIENT_ERROR (400) : 200건
 <!-- 스크린샷: HTTP Response Time 패널 (Phase 4 — 락 없는 버전) -->
 <!-- 스크린샷: HTTP Response Time 패널 (Phase 4 — Redisson 락) -->
 
----
-
 ### HikariCP Connections
 
 양쪽 모두 active 0 / pending 0 유지. 쿠폰 발급은 SELECT + INSERT로 DB 커넥션을 매우 짧게 보유하므로 Prometheus 스크레이프 시점에 이미 반환된 상태다.
-
----
 
 ### HikariCP Connection Acquire Time (ms)
 
@@ -295,16 +281,12 @@ Redisson 락으로 직렬화하면 한 번에 1개 스레드만 DB에 접근하�
 
 <!-- 스크린샷: HikariCP Acquire Time 패널 (Phase 4 — 비교) -->
 
----
-
 ### HTTP Error Rate
 
-양쪽 모두 Grafana 패널에서 0% 표시. 이는 표시 이슈다.
+양쪽 모두 Grafana 패널에서 0%로 표시됐다. 이는 표시 이슈다.
 `CouponExhaustedException`은 400(BAD_REQUEST)을 반환하고, Prometheus는 이를 `outcome="CLIENT_ERROR"`로 기록한다.
 대시보드 에러율 수식이 `[30s]` rate 창과 테스트 종료 타이밍이 맞지 않아 0%로 표시됐다.
 실제 에러율은 Prometheus 카운터로 직접 확인 (락 없음 39.8%, Redisson 40%).
-
----
 
 ### JVM Process CPU
 
@@ -317,8 +299,6 @@ Redisson 버전이 CPU를 더 쓰는 이유는 Redis와의 락 획득/해제 통
 다만 로컬 환경에서의 측정이므로 실제 운영 환경에서는 네트워크 레이턴시와 Redis 서버 부하에 따라 CPU 사용량이 달라질 수 있다.
 
 <!-- 스크린샷: JVM CPU 패널 (Phase 4) -->
-
----
 
 # 4. 측정 결과 해석
 
@@ -373,8 +353,6 @@ Coupon 행 UPDATE가 없어지므로 행 락 경쟁 자체가 사라진다.
 락이 해결하는 것은 에러율이 아니라 **발급 정합성**이다.
 500명이 300개 쿠폰을 경쟁하면 200명은 어느 방식이든 실패한다.
 Redisson이 보장하는 것은 "정확히 300명만 성공한다"는 것이다.
-
----
 
 # 5. 참고 자료
 
