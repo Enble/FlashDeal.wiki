@@ -10,7 +10,7 @@ Phase 3의 목표는 두 가지다.
 Phase 2가 "락으로 정합성을 지킬 수 있다"는 증명이었다면,
 Phase 3는 "락 없이도 원자성을 보장할 수 있고 성능 비용이 없다"는 것을 측정으로 확인한다.
 
-# 2. 구현 — Redis DECR 적용
+# 2. 구현: Redis DECR 적용
 
 ## 2-1. 핵심 흐름
 
@@ -96,7 +96,7 @@ DB의 SELECT FOR UPDATE처럼 외부 락 메커니즘 없이도 정합성이 유
 
 # 3. 검증
 
-## 3-1. 방법 1 — 동시성 통합 테스트 (`OrderConcurrencyTest`)
+## 3-1. 방법 1: 동시성 통합 테스트 (`OrderConcurrencyTest`)
 
 **목적**: Redis DECR 적용 후 데이터 정합성 코드 레벨 증명  
 **방식**: 200개 스레드 동시 실행, 재고 100개
@@ -114,9 +114,9 @@ DB 주문 건수     : 100
 ```
 
 재고(100개)를 초과하는 요청은 DECR 후 음수가 되는 즉시 INCR 복구 + OutOfStockException으로 거부됐다.
-주문 건수 = Redis 차감량 = 초기 재고 — 오버셀 없음.
+주문 건수 = Redis 차감량 = 초기 재고. 오버셀 없음.
 
-## 3-2. 방법 2 — JMeter 부하 테스트
+## 3-2. 방법 2: JMeter 부하 테스트
 
 **설정**: 스레드 200 / Ramp-up 5s / Loop 10회 (총 2,000 요청) / 재고 10,000개
 
@@ -131,17 +131,17 @@ DB 주문 건수     : 100
 ### jp@gc - Transactions per Second 결과
 
 - 성공 트랜잭션이 완만히 상승하며 평균 **405 TPS** 유지
-- 실패 0 — 에러 없는 안정적인 처리
+- 실패 0. 에러 없이 안정적으로 처리됐다.
 
 ![phase3-jpgc](https://github.com/user-attachments/assets/a4f7d104-2596-41db-9a49-b1324bcbc6f6)
 
-## 3-3. 방법 3 — Grafana 모니터링
+## 3-3. 방법 3: Grafana 모니터링
 
 ### HTTP Throughput (req/s)
 
 - 피크: **268 req/s**
 
-JMeter 집계 389/sec와 차이가 나는 이유:
+JMeter 집계 389/sec와 차이가 나는 이유는 다음과 같다.
 JMeter는 전체 테스트 구간(~5초)의 평균 처리량을 보고하고,
 Grafana는 Prometheus 15초 스크레이프 창 안에서의 순간 최대값을 보여준다.
 총 요청 2,000건이 약 5초에 집중되면, 15초 창으로 평균을 내면 실제보다 낮게 측정된다.
@@ -160,7 +160,7 @@ Grafana는 Prometheus 15초 스크레이프 창 안에서의 순간 최대값을
 > Grafana `http.server.requests`는 Tomcat이 서블릿 스레드로 디스패치한 이후만 측정한다.
 > JMeter 집계에는 Tomcat accept queue 대기 + 네트워크 + 클라이언트 처리 시간이 추가로 포함된다.
 > Phase 2에서의 295ms 격차(JMeter 2,075ms - Grafana 1,780ms)가 29ms로 대폭 줄었다는 것은
-> Tomcat 큐 대기 자체도 크게 줄었음을 의미한다 — HikariCP 병목이 제거되면서 서블릿 스레드가 빠르게 회전하기 때문이다.
+> Tomcat 큐 대기 자체도 크게 줄었음을 의미한다. HikariCP 병목이 제거되면서 서블릿 스레드가 빠르게 회전하기 때문이다.
 
 <!-- 스크린샷: HTTP Response Time 패널 (Phase 3) -->
 
@@ -174,7 +174,7 @@ Grafana는 Prometheus 15초 스크레이프 창 안에서의 순간 최대값을
 Phase 2에서 풀 전체가 락 대기 상태였던 것과 달리,
 Phase 3에서는 Grafana idle 10 / active 0이 계속 유지됐다.
 
-`active 0`이 유지되는 이유:
+`active 0`이 유지되는 이유는 다음과 같다.
 Redis가 재고 게이트를 담당하므로 DB 커넥션은 INSERT에만 사용된다.
 INSERT는 수 ms 내에 완료되므로 커넥션이 극히 짧게 보유된다.
 테스트 구간이 약 5초에 불과한데, Prometheus가 15초 간격으로 스크레이프하면
@@ -198,7 +198,7 @@ avg 1.27ms는 실제 운영 구간에서 커넥션 획득에 대기가 거의 �
 
 ### HTTP Error Rate
 
-- **0%** — 정합성 보장 상태에서 에러 없음
+- **0%** (정합성 보장 상태에서 에러 없음)
 
 <!-- 스크린샷: HTTP Error Rate 패널 (Phase 3) -->
 
@@ -221,7 +221,7 @@ Phase 3에서는 락 대기 없이 실제 연산(Redis 요청, DB INSERT, 직렬
 
 ## 4-1. HikariCP 병목 해소 메커니즘
 
-Phase 2의 병목 구조:
+Phase 2의 병목 구조는 다음과 같다.
 
 ```
 200개 요청
@@ -231,7 +231,7 @@ Phase 2의 병목 구조:
   → 나머지 190개 스레드 대기 (Pending 187)
 ```
 
-Phase 3의 구조:
+Phase 3의 구조는 다음과 같다.
 
 ```
 200개 요청
@@ -249,13 +249,13 @@ TPS = 커넥션 수 / 트랜잭션 소요 시간이므로, 분모가 줄어든 �
 ## 4-2. TPS가 Phase 1보다 높아진 이유
 
 Phase 1은 정합성은 없었지만 락이 없어 TPS 177.7/s였다.
-Phase 3는 정합성을 보장하면서도 TPS 389/s — Phase 1의 2.2배를 기록했다.
+Phase 3는 정합성을 보장하면서도 TPS 389/s로 Phase 1의 2.2배를 기록했다.
 
-Phase 1에서 성능을 제약한 요인:
+Phase 1에서 성능을 제약한 요인은 다음과 같다.
 - InnoDB 데드락 → 롤백 + 재시도 오버헤드
 - 82.95% 실패 → 실패 응답 처리 비용도 TPS에 포함
 
-Phase 3에서 이 제약이 모두 사라졌다:
+Phase 3에서 이 제약이 모두 사라졌다.
 - Redis DECR 원자 연산 → 데드락 없음
 - 전 요청 성공 → 낭비 없는 처리
 - DB 락 없음 → 커넥션 풀 여유
@@ -329,7 +329,7 @@ DECRBY와 보상 INCRBY가 하나의 원자 블록이 되므로 중간 상태가
 >
 > — [Scripting with Lua :: Redis Docs](https://redis.io/docs/latest/develop/programmability/eval-intro/)
 
-Java 코드는 script 실행 결과만 판단한다:
+Java 코드는 script 실행 결과만 판단한다.
 
 ```java
 public boolean decrease(Long productId, int quantity) {
@@ -393,7 +393,7 @@ Redis DECR 성공 (stock: 100 → 99)
     → 재고 복구 완료
 ```
 
-정상 완료 시:
+정상 완료 시에는 다음과 같이 동작한다.
 
 ```
 Redis DECR 성공 (stock: 100 → 99)
@@ -412,7 +412,7 @@ Redis DECR 성공 (stock: 100 → 99)
 >
 > — [TransactionSynchronizationManager Javadoc :: Spring Framework](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/transaction/support/TransactionSynchronizationManager.html)
 
-### 검증 — DB 롤백 시 Redis 재고 복구 통합 테스트
+### 검증: DB 롤백 시 Redis 재고 복구 통합 테스트
 
 `OrderRollbackCompensationTest`: `@MockBean OrderRepository`로 DB INSERT 실패를 시뮬레이션한다.
 
@@ -426,9 +426,9 @@ assertThatThrownBy(() -> orderService.placeOrder(...))
 assertThat(stockService.getStock(testProduct.getId())).isEqualTo(100L);  // 복구 확인
 ```
 
-**테스트 결과**: PASS — Redis 재고가 초기값(100)으로 복구됨.
+**테스트 결과**: PASS. Redis 재고가 초기값(100)으로 복구됐다.
 
-## 5-3. Redis 영속성 — AOF 활성화
+## 5-3. Redis 영속성: AOF 활성화
 
 초기 구성(`--appendonly no`)은 Redis를 순수 인메모리 모드로 실행한다.
 Redis 프로세스가 크래시되면 메모리의 재고 데이터가 전부 사라지고,
@@ -440,7 +440,7 @@ Redis는 **쓰기를 메모리에 먼저 반영**하고 디스크에는 비동�
 "인메모리"라는 표현은 데이터의 기본 저장소가 메모리임을 의미하며,
 디스크 I/O를 통한 내구성 레이어를 별도로 제공하는 것과 상충하지 않는다.
 
-Redis가 제공하는 두 가지 영속성 메커니즘:
+Redis가 제공하는 영속성 메커니즘은 두 가지다.
 
 **RDB (Redis Database Backup)**
 - 일정 주기마다 메모리 전체를 `.rdb` 파일로 스냅샷
@@ -454,7 +454,7 @@ Redis가 제공하는 두 가지 영속성 메커니즘:
 - AOF 파일이 커지면 Redis가 자동으로 rewrite하여 최소 명령 집합으로 압축
 - Redis 7.0부터 base file + incremental file + manifest 구조로 개선
 
-fsync 정책 (`appendfsync`):
+fsync 정책(`appendfsync`)은 아래 표와 같다.
 
 | 정책 | 동작 | 성능 | 최대 유실 |
 |------|------|------|---------|
@@ -470,7 +470,7 @@ fsync 정책 (`appendfsync`):
 
 > 출처: [Redis Persistence — Redis 공식 문서](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
 
-### 적용 — docker-compose.yml
+### 적용: docker-compose.yml
 
 ```yaml
 redis:
@@ -492,7 +492,7 @@ redis:
 
 > 추가 참고: [Redis Latency Optimization — Redis 공식 문서](https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/)
 
-### DataInitializer와의 관계 — 보호 범위 명확화
+### DataInitializer와의 관계: 보호 범위 명확화
 
 AOF가 보호하는 시나리오와 그렇지 않은 시나리오가 다르다.
 
@@ -515,7 +515,7 @@ AOF가 보호하는 시나리오와 그렇지 않은 시나리오가 다르다.
 실제 프로덕션이라면 DataInitializer에서 Redis 키 존재 여부를 먼저 확인하고,
 키가 없을 때만 DB stockQuantity로 초기화해야 한다.
 
-## 5-4. DB `stockQuantity` — 설계 결정 명시화
+## 5-4. DB `stockQuantity`: 설계 결정 명시화
 
 `product.stockQuantity`는 판매 시작 전에 "이 상품에 몇 개를 할당할 것인가"를 DB에 기록하는 초기 할당량이다. Phase 3 이후 판매 중 실시간 재고는 Redis만 관리하며, DB 컬럼은 갱신되지 않는다.
 
@@ -553,7 +553,7 @@ Redis를 도입한 이유인 "DB 락 없이 원자 처리"가 의미를 잃는�
 이 프로젝트에서는 JMeter 부하 테스트 직후 DB `stockQuantity`는 초기값(10,000)을 그대로 유지한다.
 이는 설계상 문제가 아니라 "Redis가 실시간 재고를 소유한다"는 결정의 결과다.
 
-## 5-5. `increase()` 재시도 — @Retryable 적용
+## 5-5. `increase()` 재시도: @Retryable 적용
 
 `afterCompletion()` 콜백에서 호출되는 `increase()`가 Redis 일시 장애로 실패하면 재고 누수가 발생한다.
 Kafka 도입 없이 이 문제를 해결하는 방법을 검토한 결과, `@Retryable`이 이 문제에 더 적합한 해결책이다.
@@ -596,7 +596,7 @@ public void recoverIncrease(Exception e, Long productId, int quantity) {
 재고 누수는 여전히 발생하지만 ERROR 로그로 가시화되어 수동 대응이 가능하다.
 `@Retryable`은 AOP 기반이므로 `@EnableRetry`가 활성화된 Spring 컨텍스트가 필요하다.
 
-### 검증 — @Retryable 동작 통합 테스트 (`StockServiceRetryTest`)
+### 검증: @Retryable 동작 통합 테스트 (`StockServiceRetryTest`)
 
 ```java
 // 첫 번째 실패 → 재시도 성공
@@ -612,26 +612,19 @@ assertThatNoException().isThrownBy(() -> stockService.increase(1L, 1));
 verify(valueOps, times(3)).increment("stock:1", 1L);
 ```
 
-**테스트 결과**: PASS — 재시도 성공 및 `@Recover` 호출 동작 모두 검증됨.
+**테스트 결과**: PASS. 재시도 성공 및 `@Recover` 호출 동작 모두 검증됐다.
 
 # 6. 참고 자료
 
 ## Redis
 
-- [Diving Into Redis 6.0 | Redis Blog](https://redis.io/blog/diving-into-redis-6/)
-  — Redis 6.0 threaded I/O 도입 후에도 명령 실행은 단일 스레드 유지 (트랜잭션 특성 보존)
-- [Scripting with Lua :: Redis Docs](https://redis.io/docs/latest/develop/programmability/eval-intro/)
-  — Lua script의 원자적 실행 보장: 스크립트 실행 중 모든 서버 활동이 블로킹됨
-- [Redis Persistence :: Redis 공식 문서](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
-  — RDB vs AOF 영속성 메커니즘, fsync 정책
-- [Redis Latency Optimization :: Redis 공식 문서](https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/)
-  — AOF 설정과 레이턴시 영향
-- [Redis Persistence Dive Deep: AOF vs RDB](https://engineeringatscale.substack.com/p/redis-persistence-aof-rdb-crash-recovery)
-  — fsync 정책별 성능 벤치마크
+- [Diving Into Redis 6.0 | Redis Blog](https://redis.io/blog/diving-into-redis-6/): Redis 6.0 threaded I/O 도입 후에도 명령 실행은 단일 스레드 유지 (트랜잭션 특성 보존)
+- [Scripting with Lua :: Redis Docs](https://redis.io/docs/latest/develop/programmability/eval-intro/): Lua script의 원자적 실행 보장. 스크립트 실행 중 모든 서버 활동이 블로킹됨
+- [Redis Persistence :: Redis 공식 문서](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/): RDB vs AOF 영속성 메커니즘, fsync 정책
+- [Redis Latency Optimization :: Redis 공식 문서](https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/): AOF 설정과 레이턴시 영향
+- [Redis Persistence Dive Deep: AOF vs RDB](https://engineeringatscale.substack.com/p/redis-persistence-aof-rdb-crash-recovery): fsync 정책별 성능 벤치마크
 
 ## Spring Framework
 
-- [TransactionSynchronization Javadoc :: Spring Framework](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/transaction/support/TransactionSynchronization.html)
-  — `STATUS_COMMITTED = 0`, `STATUS_ROLLED_BACK = 1`, `STATUS_UNKNOWN = 2`
-- [TransactionSynchronizationManager Javadoc :: Spring Framework](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/transaction/support/TransactionSynchronizationManager.html)
-  — `registerSynchronization()`: 활성 트랜잭션 없을 시 `IllegalStateException` 발생
+- [TransactionSynchronization Javadoc :: Spring Framework](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/transaction/support/TransactionSynchronization.html): `STATUS_COMMITTED = 0`, `STATUS_ROLLED_BACK = 1`, `STATUS_UNKNOWN = 2`
+- [TransactionSynchronizationManager Javadoc :: Spring Framework](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/transaction/support/TransactionSynchronizationManager.html): `registerSynchronization()`은 활성 트랜잭션 없을 시 `IllegalStateException`을 발생시킨다
