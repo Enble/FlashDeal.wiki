@@ -5,7 +5,7 @@
 Phase 1의 목표는 **동시성 제어를 적용하지 않은 상태에서 어떤 문제가 발생하는지 직접 재현하고 수치로 기록하는 것**이다.
 "오버셀이 발생할 수 있다"는 이론적 이해에 그치지 않고, 실제 코드와 측정값으로 문제를 증명한 뒤 다음 단계의 근거로 삼는다.
 
-# 2. 구현 — 동시성 제어 없는 주문 처리
+# 2. 구현: 동시성 제어 없는 주문 처리
 
 ## 2-1. 핵심 흐름
 
@@ -59,7 +59,7 @@ public void decreaseStock(int quantity) {
 >
 > — [InnoDB Transaction Isolation Levels :: MySQL 8.0 Reference Manual](https://dev.mysql.com/doc/refman/8.0/en/innodb-transaction-isolation-levels.html)
 
-# 3. 문제 정의 — 왜 오버셀이 발생하는가
+# 3. 문제 정의: 왜 오버셀이 발생하는가
 
 ## 3-1. Lost Update (갱신 손실)
 
@@ -79,14 +79,14 @@ t8                                 COMMIT
 ```
 
 두 트랜잭션이 같은 재고 값을 읽고 동일한 값으로 덮어쓰기 때문에, 주문 건수보다 재고 차감이 적게 일어난다.
-이것이 **데이터 정합성 오류**의 본질이다: 주문 기록과 실제 재고 수치가 불일치한다.
+이것이 **데이터 정합성 오류**의 본질이다. 주문 기록과 실제 재고 수치가 불일치한다.
 
 ## 3-2. MySQL InnoDB Deadlock
 
 동시 트랜잭션이 많아지면 단순한 lost update를 넘어 **데드락**이 발생한다.
 
 InnoDB는 FK 제약 체크 시 부모 row에 공유 락(S lock)을 암묵적으로 획득한다.
-`orders`가 `product`를 FK로 참조하므로, INSERT와 UPDATE가 같은 트랜잭션 안에 묶이면 다음 흐름이 된다:
+`orders`가 `product`를 FK로 참조하므로, INSERT와 UPDATE가 같은 트랜잭션 안에 묶이면 다음 흐름이 된다.
 
 > "When a FOREIGN KEY constraint is defined, **any INSERT, UPDATE, or DELETE that requires constraint checking sets shared record-level locks on records examined to verify the constraint**, even if the constraint check fails."
 >
@@ -105,7 +105,7 @@ InnoDB는 FK 제약 체크 시 부모 row에 공유 락(S lock)을 암묵적으�
 
 ## 3-3. HikariCP Connection Contention
 
-HikariCP 기본 풀 크기는 10이다(`maximumPoolSize` 기본값). 200개 스레드가 동시에 요청을 보내면...
+HikariCP 기본 풀 크기는 10이다(`maximumPoolSize` 기본값). 200개 스레드가 동시에 요청을 보내면 다음과 같은 현상이 나타난다.
 
 > "This property controls the maximum size that the pool is allowed to reach... **Default: 10**"
 >
@@ -117,7 +117,7 @@ HikariCP 기본 풀 크기는 10이다(`maximumPoolSize` 기본값). 200개 스�
 
 # 4. 검증
 
-## 4-1. 방법 1 — 동시성 통합 테스트 (`OrderConcurrencyTest`)
+## 4-1. 방법 1: 동시성 통합 테스트 (`OrderConcurrencyTest`)
 
 **목적**: race condition의 존재를 코드 레벨에서 증명  
 **방식**: `ExecutorService` + `CountDownLatch`로 200개 스레드 동시 실행
@@ -151,7 +151,7 @@ DB 주문 건수     : 38
 > 즉 19건의 주문은 재고를 차감하지 않고 order record만 남긴 셈이다.
 > 이것이 lost update로 인한 데이터 정합성 오류의 직접적인 증거다.
 
-## 4-2. 방법 2 — JMeter 부하 테스트
+## 4-2. 방법 2: JMeter 부하 테스트
 
 **목적**: 실제 HTTP 서버 환경에서 TPS, 응답시간, 에러율 측정 (Phase 간 비교 기준값 확보)  
 **설정**:
@@ -174,7 +174,7 @@ DB 주문 건수     : 38
 
 ![phase1-jp-gc](https://github.com/user-attachments/assets/b9bf9e3f-9031-4767-b71a-540f4f125859)
 
-## 4-3. 방법 3 — Grafana 모니터링
+## 4-3. 방법 3: Grafana 모니터링
 
 **대시보드**: FlashDeal - Phase Comparison  
 **측정 시점**: JMeter 테스트 실행 중
@@ -230,7 +230,7 @@ DB 주문 건수     : 38
 ### 실제 락 충돌 메커니즘
 
 InnoDB는 외래 키 제약을 검사할 때 부모 row에 **공유 락(S lock)** 을 획득한다.
-이 구현에서 `orders` 테이블은 `product`를 FK로 참조하므로:
+이 구현에서 `orders` 테이블은 `product`를 FK로 참조하므로 다음 순서로 데드락이 발생한다.
 
 ```
 1. INSERT INTO orders → InnoDB가 참조 대상 product row에 S lock 획득
@@ -296,7 +296,7 @@ HikariCP가 가장 큰 단일 기여 요인이지만 **전체 715ms의 20~50% �
 
 # 7. 개선 방향
 
-## 7-1. Phase 2 — DB 락 (`SELECT FOR UPDATE`)
+## 7-1. Phase 2: DB 락 (`SELECT FOR UPDATE`)
 
 **접근 방법**
 
@@ -326,7 +326,7 @@ DB 락은 트랜잭션이 product row를 점유하는 동안 다른 모든 트�
 커넥션 풀(10개)이 모두 락 대기 상태의 트랜잭션으로 채워지면 HikariCP Pending이 증가하고 TPS가 감소한다.
 이것이 **"DB 락만으로는 고동시 환경을 감당하기 어렵다"는 근거**가 되고, Phase 3(Redis)로 넘어가는 정량적 이유가 된다.
 
-## 7-2. Phase 3 — Redis DECR 원자 연산
+## 7-2. Phase 3: Redis DECR 원자 연산
 
 **접근 방법**
 
