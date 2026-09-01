@@ -3,8 +3,6 @@
 > 작성일: 2026-04-19
 > 대상 브랜치: feat/12
 
----
-
 # 1. 개요
 
 Phase 3·4에서 재고 차감과 쿠폰 발급의 동시성 문제를 해결했다.
@@ -33,8 +31,6 @@ Phase 5의 목표는 다음과 같다.
 1. 동기 후처리 → 응답 시간 증폭과 커넥션 풀 포화를 수치로 재현한다
 2. Kafka 비동기 후처리 → 응답 시간 분리와 커넥션 반환을 수치로 확인한다
 3. Kafka 신뢰성 보장(at-least-once, 멱등성, 순서, DLT)을 실제 코드에 반영한다
-
----
 
 # 2. 구현
 
@@ -88,24 +84,24 @@ DB 커밋이 완료된 시점에만 이벤트가 발행된다.
 ```java
 @Transactional
 public OrderResponse placeOrderWithAsyncPost(OrderCreateRequest request) {
-    // ...재고 차감 + 주문 저장...
+  // ...재고 차감 + 주문 저장...
 
-    if (TransactionSynchronizationManager.isSynchronizationActive()) {
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                orderEventPublisher.publish(event);  // 커밋 후에만 발행
-            }
+  if (TransactionSynchronizationManager.isSynchronizationActive()) {
+    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+      @Override
+      public void afterCommit() {
+        orderEventPublisher.publish(event);  // 커밋 후에만 발행
+      }
 
-            @Override
-            public void afterCompletion(int status) {
-                if (status == STATUS_ROLLED_BACK) {
-                    stockService.increase(productId, quantity);  // 롤백 시 Redis 재고 복구
-                }
-            }
-        });
-    }
-    return OrderResponse.from(order);
+      @Override
+      public void afterCompletion(int status) {
+        if (status == STATUS_ROLLED_BACK) {
+          stockService.increase(productId, quantity);  // 롤백 시 Redis 재고 복구
+        }
+      }
+    });
+  }
+  return OrderResponse.from(order);
 }
 ```
 
@@ -133,14 +129,14 @@ Producer → Broker 구간에서만 중복을 제거하며 Consumer 측 중복�
 ```java
 @Transactional
 public void record(OrderCreatedEvent event) {
-    if (processedOrderEventRepository.existsByOrderIdAndConsumerGroup(
-            event.orderId(), CONSUMER_GROUP)) {
-        log.warn("[정산] 중복 이벤트 스킵 — orderId={}", event.orderId());
-        return;
-    }
-    processedOrderEventRepository.save(
-        ProcessedOrderEvent.of(event.orderId(), CONSUMER_GROUP));
-    // ... 정산 처리
+  if (processedOrderEventRepository.existsByOrderIdAndConsumerGroup(
+          event.orderId(), CONSUMER_GROUP)) {
+    log.warn("[정산] 중복 이벤트 스킵 — orderId={}", event.orderId());
+    return;
+  }
+  processedOrderEventRepository.save(
+          ProcessedOrderEvent.of(event.orderId(), CONSUMER_GROUP));
+  // ... 정산 처리
 }
 ```
 
@@ -174,8 +170,8 @@ spring.kafka.producer:
 
 ```java
 public void publish(OrderCreatedEvent event) {
-    String partitionKey = event.productId().toString();
-    kafkaTemplate.send(ORDER_CREATED, partitionKey, event);
+  String partitionKey = event.productId().toString();
+  kafkaTemplate.send(ORDER_CREATED, partitionKey, event);
 }
 ```
 
@@ -187,16 +183,16 @@ Consumer가 같은 상품에 대한 정산을 순서대로 처리할 수 있다.
 
 ```java
 @RetryableTopic(
-    attempts = "3",
-    backoff = @Backoff(delay = 1000, multiplier = 2.0),
-    topicSuffixingStrategy = TopicSuffixingStrategy.SUFFIX_WITH_INDEX_VALUE,
-    dltTopicSuffix = "-dlt",
-    autoCreateTopics = "false"
+        attempts = "3",
+        backoff = @Backoff(delay = 1000, multiplier = 2.0),
+        topicSuffixingStrategy = TopicSuffixingStrategy.SUFFIX_WITH_INDEX_VALUE,
+        dltTopicSuffix = "-dlt",
+        autoCreateTopics = "false"
 )
 @KafkaListener(topics = KafkaTopicConfig.ORDER_CREATED, groupId = "order-processor")
 public void consume(OrderCreatedEvent event) {
-    notificationService.notify(event);
-    settlementService.record(event);
+  notificationService.notify(event);
+  settlementService.record(event);
 }
 ```
 
@@ -227,8 +223,6 @@ KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
 단일 노드 개발 환경에서는 세 값을 모두 1로 설정해야 한다.
 환경 변수명은 Confluent 컨벤션: `KAFKA_` 접두사 + 원래 속성명 대문자 + 점 → 언더스코어.
 
----
-
 # 3. 검증
 
 ## 3-1. 단위 테스트
@@ -238,12 +232,12 @@ KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
 ```java
 @Test
 void placeOrderWithAsyncPost_success() {
-    // ...given...
-    orderService.placeOrderWithAsyncPost(request);
+  // ...given...
+  orderService.placeOrderWithAsyncPost(request);
 
-    // 단위 테스트 환경은 isSynchronizationActive() == false
-    // afterCommit() 콜백 미등록 → publish() 호출 없음
-    verify(orderEventPublisher, never()).publish(any());
+  // 단위 테스트 환경은 isSynchronizationActive() == false
+  // afterCommit() 콜백 미등록 → publish() 호출 없음
+  verify(orderEventPublisher, never()).publish(any());
 }
 ```
 
@@ -254,12 +248,12 @@ void placeOrderWithAsyncPost_success() {
 ```java
 @Test
 void record_duplicate_skipsWithoutSaving() {
-    given(repository.existsByOrderIdAndConsumerGroup(1L, "order-processor"))
-        .willReturn(true);
+  given(repository.existsByOrderIdAndConsumerGroup(1L, "order-processor"))
+          .willReturn(true);
 
-    settlementService.record(event);
+  settlementService.record(event);
 
-    verify(repository, never()).save(any());  // 중복 이벤트는 저장하지 않는다
+  verify(repository, never()).save(any());  // 중복 이벤트는 저장하지 않는다
 }
 ```
 
@@ -268,15 +262,13 @@ void record_duplicate_skipsWithoutSaving() {
 ```java
 @Test
 void consume_notifyFails_propagatesException() {
-    doThrow(new RuntimeException("알림 서비스 장애")).when(notificationService).notify(any());
+  doThrow(new RuntimeException("알림 서비스 장애")).when(notificationService).notify(any());
 
-    assertThatThrownBy(() -> consumer.consume(event))
-        .isInstanceOf(RuntimeException.class);
-    // 예외가 전파되어야 Kafka가 재시도 또는 DLT 라우팅을 수행한다
+  assertThatThrownBy(() -> consumer.consume(event))
+          .isInstanceOf(RuntimeException.class);
+  // 예외가 전파되어야 Kafka가 재시도 또는 DLT 라우팅을 수행한다
 }
 ```
-
----
 
 ## 3-2. JMeter 부하 테스트 결과
 
@@ -297,15 +289,13 @@ void consume_notifyFails_propagatesException() {
 
 ### jp@gc — Transactions per Second
 
-- **동기 후처리**: 약 40 TPS, 에러 없이 전 구간 지속 — 후처리 블로킹으로 스루풋이 제한됨
+- **동기 후처리**: 약 40 TPS, 에러 없이 전 구간 지속. 후처리 블로킹으로 스루풋이 제한된 결과다.
 
 ![phase5-1 jmeter jp@gc](https://github.com/user-attachments/assets/a4abff3a-d264-4ce2-84d2-19e6c80d5b27)
 
-- **Kafka 비동기**: 약 370 TPS, 동기 대비 ~9배 — 후처리를 Consumer에 분리해 주문 API가 즉시 반납됨
+- **Kafka 비동기**: 약 370 TPS, 동기 대비 ~9배. 후처리를 Consumer에 분리해 주문 API 스레드가 즉시 반납된 덕분이다.
 
 ![phase5-2 jmeter jp@gc](https://github.com/user-attachments/assets/b488a3cc-5d50-4b6a-bbbd-d46a6d8743c6)
-
----
 
 ## 3-3. Grafana 모니터링
 
@@ -324,8 +314,6 @@ void consume_notifyFails_propagatesException() {
 | 동기 후처리 (`/sync-post`) | 4초 후반 ~ 5초 중반 |
 | Kafka 비동기 (`/async-post`) | **105ms** |
 
----
-
 ### HikariCP 커넥션
 
 **동기 후처리**:
@@ -337,8 +325,6 @@ void consume_notifyFails_propagatesException() {
 - Pending 13 / Active 10 / Idle 0 — 약 15초 후 Pending 0으로 복구
 - DB 커넥션은 저장 직후 반납된다
   후처리를 Consumer가 담당하므로 주문 API 스레드는 커넥션을 오래 점유하지 않는다
-
----
 
 ### Kafka Consumer Lag
 
@@ -352,8 +338,6 @@ Consumer 1개가 `notify(150ms) + record(100ms)` = 250ms/건을 처리하므로
 **주문 API(Producer)는 Consumer 처리 속도에 전혀 영향받지 않는다.**
 Consumer는 자신의 속도대로 처리하고, 테스트 종료 후 적체된 메시지를 소진한다.
 
----
-
 ### JVM Thread Count
 
 | 단계 | 피크 Live Thread | 복구 시간 |
@@ -363,8 +347,6 @@ Consumer는 자신의 속도대로 처리하고, 테스트 종료 후 적체된 
 
 동기 후처리에서 Tomcat max thread(200)에 근접한 수준이 테스트 내내 유지됐다.
 커넥션과 스레드를 오래 점유하는 동기 구조의 부작용이다.
-
----
 
 # 4. 측정 결과 해석
 
@@ -405,8 +387,6 @@ Consumer가 처리 중 장애를 겪고 재시작되면,
 운영 환경에서는 알림 발송 이력 테이블을 두거나 exactly-once를 적용해야 한다.
 이 프로젝트에서는 시뮬레이션(Thread.sleep)으로 처리했으므로 at-least-once + 정산 멱등성으로 충분하다.
 
----
-
 # 5. 배운 점
 
 ## 5-1. Kafka는 설정이 절반이다
@@ -419,7 +399,7 @@ Producer는 5,000건을 전송했지만 Consumer는 0건을 처리한 채로 테
 로그를 보기 전까지 원인을 몰랐다. `INVALID_REPLICATION_FACTOR` 에러가 브로커 로그에 찍혀 있었고,
 이것을 발견한 후 `KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1` 외 2개 설정을 추가하자 해결됐다.
 
-배운 것: **Kafka 문제의 절반은 브로커 로그에 있다.** Spring/애플리케이션 로그부터 보는 습관을 버려야 한다.
+배운 점: **Kafka 문제의 절반은 브로커 로그에 있다.** Spring/애플리케이션 로그부터 확인하는 습관을 버려야 한다.
 
 ## 5-2. `afterCommit()`은 직관적이지 않다
 
@@ -431,8 +411,8 @@ Producer는 5,000건을 전송했지만 Consumer는 0건을 처리한 채로 테
 같은 `registerSynchronization()` 블록 안에 `afterCommit()`과 `afterCompletion()`을 함께 구현하는 것이
 더 자연스러웠다.
 
-배운 것: 추상화 레벨을 맞추는 것이 중요하다.
-같은 트랜잭션 콜백 안에서 두 가지 처리를 조율할 때는 저수준 API가 더 직관적이다.
+배운 점: 추상화 레벨을 맞추는 것이 중요하다.
+같은 트랜잭션 콜백 안에서 두 가지 처리를 조율할 때는 저수준 API가 더 직관적으로 동작한다.
 
 ## 5-3. Consumer Lag은 결함이 아니라 설계다
 
@@ -458,8 +438,8 @@ Consumer 측 중복은 어차피 별도 처리가 필요하다.
 at-least-once를 수용하되, 중복 처리가 치명적인 정산만 `(order_id, consumer_group)` UNIQUE 제약으로 막았다.
 알림은 이 프로젝트에서 시뮬레이션이므로 허용했다.
 
-배운 것: 정합성 보장 수준을 "가장 강한 것"으로 선택하는 것이 항상 옳지 않다.
-**어떤 데이터가 중복 처리에 민감한지 분류하고**, 그것에만 멱등성을 적용하는 것이 현실적이다.
+배운 점: 정합성 보장 수준을 "가장 강한 것"으로 선택하는 것이 항상 옳지는 않다.
+**어떤 데이터가 중복 처리에 민감한지 먼저 분류하고**, 그것에만 멱등성을 적용하는 것이 현실적이다.
 
 ## 5-5. 수치를 먼저 재현하지 않으면 개선이 증명되지 않는다
 
@@ -469,8 +449,6 @@ Phase 5에서도 동기 후처리(`sync-post`)를 먼저 측정하지 않았다�
 
 `placeOrderWithSyncPost()`를 별도 엔드포인트로 유지하고 JMeter로 측정값을 확보한 뒤
 비동기 버전과 나란히 비교한 것이 이 프로젝트의 핵심 방법론이다.
-
----
 
 # 6. 참고 자료
 
