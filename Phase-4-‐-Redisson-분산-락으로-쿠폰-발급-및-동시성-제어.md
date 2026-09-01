@@ -40,7 +40,7 @@ POST /coupons/{couponId}/issue-with-lock
       3. 락 해제 (lock.unlock)
 ```
 
-## 2-2. `CouponIssueProcessor` 분리 — Spring AOP 자기 호출 문제
+## 2-2. `CouponIssueProcessor` 분리: Spring AOP 자기 호출 문제
 
 `CouponService`에서 `@Transactional` 메서드를 직접 호출하면 Spring AOP 프록시를 통하지 않아 트랜잭션이 시작되지 않는다.
 `issueWithLock()`은 `@Transactional`이 없고, 내부에서 트랜잭션이 있는 `issue()`를 호출해야 한다.
@@ -64,7 +64,7 @@ POST /coupons/{couponId}/issue-with-lock
 
 ## 2-3. 주요 코드
 
-**CouponService.java — 락 적용 버전**
+**CouponService.java (락 적용 버전)**
 ```java
 private static final String COUPON_LOCK_PREFIX = "lock:coupon:";
 private static final long WAIT_TIME = 3L;
@@ -88,7 +88,7 @@ public CouponIssueResponse issueWithLock(Long couponId, Long memberId) {
 }
 ```
 
-**CouponIssueProcessor.java — 트랜잭션 임계 구역**
+**CouponIssueProcessor.java (트랜잭션 임계 구역)**
 ```java
 @Transactional
 public CouponIssueResponse issue(Long couponId, Long memberId) {
@@ -111,7 +111,7 @@ public CouponIssueResponse issue(Long couponId, Long memberId) {
 | `waitTime` | 3s | 락 경합이 심할 때 무한 대기 방지. 3초 초과 시 즉시 실패 반환 |
 | `leaseTime` | 3s | WatchDog 비활성화 + 명시적 TTL. 앱 크래시 시 최대 3초 후 자동 해제 |
 
-**WatchDog와 leaseTime의 관계**:
+**WatchDog와 leaseTime의 관계**
 `leaseTime`을 -1로 설정하면 Redisson WatchDog가 활성화되어 락 TTL을 자동 연장한다.
 `leaseTime`을 명시적으로 설정하면 WatchDog가 비활성화되고, 해당 시간 후 락이 자동 해제된다.
 이 프로젝트의 임계 구역은 수십 ms 내에 완료되므로 WatchDog 없이 고정 TTL(3s)로 충분하다.
@@ -162,7 +162,7 @@ Phase 4 측정 결과 이 차이가 HikariCP acquire time에서 직접 확인됐
 
 ## 3-1. 동시성 통합 테스트
 
-### CouponConcurrencyTest — 락 없는 버전에서 oversell 재현
+### CouponConcurrencyTest: 락 없는 버전에서 oversell 재현
 
 **설정**: 200 스레드, 쿠폰 한도 100, 스레드별 고유 memberId
 
@@ -178,7 +178,7 @@ Phase 4 측정 결과 이 차이가 HikariCP acquire time에서 직접 확인됐
 assertThat(issuanceCount).isGreaterThan(TOTAL_QUANTITY);  // PASS
 ```
 
-### CouponLockConcurrencyTest — Redisson 락으로 정합성 확인
+### CouponLockConcurrencyTest: Redisson 락으로 정합성 확인
 
 **설정**: 200 스레드, 쿠폰 한도 100, `issueWithLock()` 사용
 
@@ -207,7 +207,7 @@ assertThat(issuanceCount).isEqualTo(TOTAL_QUANTITY);  // PASS
 에러율이 동일한 이유: 양쪽 모두 한도 300을 초과하는 200건이 `CouponExhaustedException`으로 실패한다.
 차이는 에러율이 아니라 **실제 발급 건수**다 (아래 Prometheus 확인).
 
-### jp@gc — Transactions per Second
+### jp@gc: Transactions per Second
 
 - **락 없는 버전**: 처음 2초 전부 success (~95 TPS), 3초부터 전부 failure
 
@@ -219,7 +219,7 @@ assertThat(issuanceCount).isEqualTo(TOTAL_QUANTITY);  // PASS
 
 Redisson에서 성공 구간이 더 길고 TPS가 낮은 이유: 락 직렬화로 단위 시간당 처리 가능한 건수가 줄었기 때문이다.
 
-## 3-3. Prometheus 실측 — 핵심 지표
+## 3-3. Prometheus 실측: 핵심 지표
 
 Prometheus에서 직접 카운터를 확인해 발급 건수를 검증했다.
 
@@ -331,7 +331,7 @@ Thread B: 락 획득 → count=300 → 300 >= 300 → CouponExhaustedException
 
 락으로 직렬화하면 A의 커밋이 완료된 후 B가 SELECT를 실행하므로 정확한 count를 읽는다.
 
-## 4-3. issuedQuantity 제거 — deadlock 방지
+## 4-3. issuedQuantity 제거: deadlock 방지
 
 초기 설계에서는 `Coupon` 엔티티에 `issuedQuantity` 컬럼을 두고 발급 시마다 `+1` UPDATE를 했다.
 500개 스레드가 동시에 같은 Coupon 행을 UPDATE하면 MySQL InnoDB X 락 경쟁으로 deadlock이 발생했다.
@@ -358,33 +358,25 @@ Redisson이 보장하는 것은 "정확히 300명만 성공한다"는 것이다.
 
 ## Redisson
 
-- [Locks and Synchronizers :: Redisson Reference Guide](https://redisson.pro/docs/data-and-services/locks-and-synchronizers/)
-  — WatchDog 동작 원리, tryLock 파라미터, leaseTime 명시 시 WatchDog 비활성화
-- [Configuration :: Redisson Reference Guide](https://redisson.pro/docs/configuration/)
-  — `lockWatchdogTimeout` 기본값 30,000ms
+- [Locks and Synchronizers :: Redisson Reference Guide](https://redisson.pro/docs/data-and-services/locks-and-synchronizers/): WatchDog 동작 원리, tryLock 파라미터, leaseTime 명시 시 WatchDog 비활성화
+- [Configuration :: Redisson Reference Guide](https://redisson.pro/docs/configuration/): `lockWatchdogTimeout` 기본값 30,000ms
 - [Distributed locks and synchronizers :: Redisson GitHub Wiki](https://github.com/redisson/redisson/wiki/8.-Distributed-locks-and-synchronizers/)
 
 ## Spring Framework
 
-- [Using @Transactional :: Spring Framework Reference](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html)
-  — 프록시 모드에서 self-invocation은 트랜잭션이 시작되지 않음을 공식 명시
-- [Proxying Mechanisms :: Spring Framework Reference](https://docs.spring.io/spring-framework/reference/core/aop/proxying.html)
-  — `this.method()` 호출이 AOP 프록시를 우회하는 이유
+- [Using @Transactional :: Spring Framework Reference](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html): 프록시 모드에서 self-invocation은 트랜잭션이 시작되지 않음을 공식 명시
+- [Proxying Mechanisms :: Spring Framework Reference](https://docs.spring.io/spring-framework/reference/core/aop/proxying.html): `this.method()` 호출이 AOP 프록시를 우회하는 이유
 
 ## Hibernate / HikariCP
 
-- [PhysicalConnectionHandlingMode :: Hibernate ORM Javadoc](https://docs.hibernate.org/stable/orm/javadocs/org/hibernate/resource/jdbc/spi/PhysicalConnectionHandlingMode.html)
-  — 기본값 `AFTER_TRANSACTION`: 커넥션이 트랜잭션 종료까지 보유됨
-- [Spring Transaction and Connection Management — Vlad Mihalcea](https://vladmihalcea.com/spring-transaction-connection-management/)
-  — Hibernate eager connection acquisition 동작 설명
-- [About Pool Sizing :: HikariCP Wiki](https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing)
-  — 락 경합 환경에서의 커넥션 풀 사이징 고려사항
+- [PhysicalConnectionHandlingMode :: Hibernate ORM Javadoc](https://docs.hibernate.org/stable/orm/javadocs/org/hibernate/resource/jdbc/spi/PhysicalConnectionHandlingMode.html): 기본값 `AFTER_TRANSACTION`. 커넥션이 트랜잭션 종료까지 보유됨
+- [Spring Transaction and Connection Management (Vlad Mihalcea)](https://vladmihalcea.com/spring-transaction-connection-management/): Hibernate eager connection acquisition 동작 설명
+- [About Pool Sizing :: HikariCP Wiki](https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing): 락 경합 환경에서의 커넥션 풀 사이징 고려사항
 
 ## MySQL
 
-- [InnoDB Transaction Isolation Levels :: MySQL 8.0 Reference Manual](https://dev.mysql.com/doc/refman/8.0/en/innodb-transaction-isolation-levels.html)
-  — READ COMMITTED: Dirty Reads = No, Non-Repeatable Reads = Yes
+- [InnoDB Transaction Isolation Levels :: MySQL 8.0 Reference Manual](https://dev.mysql.com/doc/refman/8.0/en/innodb-transaction-isolation-levels.html): READ COMMITTED. Dirty Reads = No, Non-Repeatable Reads = Yes
 
 ## Spring Retry
 
-- [Spring Retry — @Retryable](https://docs.spring.io/spring-retry/reference/)
+- [Spring Retry: @Retryable](https://docs.spring.io/spring-retry/reference/)
