@@ -23,7 +23,7 @@ Spring AI로 이상 패턴 요약 리포트를 자동 생성하면 운영팀이 
 검증 대상은 "AI 파이프라인이 주문 흐름을 방해하지 않는가"이며,
 이는 아키텍처 설계(Consumer 내 try-catch 격리)와 단위 테스트로 확인한다.
 
-Phase 6의 구현 범위:
+Phase 6의 구현 범위는 다음과 같다.
 1. 룰 기반 이상 탐지 — Kafka Consumer 내에서 주문 패턴을 검사한다
 2. Spring AI 연동 — 이상 감지 시 OpenAI API를 호출해 자동 리포트를 생성한다
 3. AI 파이프라인 격리 — AI 호출 실패가 주문 완료 흐름에 영향을 주지 않도록 한다
@@ -193,7 +193,7 @@ given(requestSpec.call()).willReturn(callResponseSpec);
 given(callResponseSpec.content()).willReturn("...");
 ```
 
-`AiReportGenerator` 빈으로 분리하면:
+`AiReportGenerator` 빈으로 분리하면 다음과 같이 단순해진다.
 
 ```java
 // AnomalyDetectionServiceTest에서
@@ -404,7 +404,7 @@ AI API는 네트워크 지연, 서킷 브레이커, API 한도 초과 등 불안
 이 불안정성이 주문 완료 흐름으로 전파되면 안 된다.
 `detect()`를 별도 try-catch로 감싼 것은 이 원칙의 직접적인 표현이다.
 
-Kafka의 DLT 격리, Phase 3의 Redis 복구 재시도와 동일한 철학이다:
+Kafka의 DLT 격리, Phase 3의 Redis 복구 재시도와 동일한 철학이다.
 **핵심 흐름 보호, 부가 기능 격리**.
 
 ## 5-3. 룰 기반 + AI 조합 패턴
