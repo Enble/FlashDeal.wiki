@@ -1,3 +1,10 @@
+> **Phase 5 — Kafka 비동기 후처리로 주문 응답시간 분리**
+>
+> 작성일: 2026-04-19
+> 대상 브랜치: feat/12
+
+---
+
 # 1. 개요
 
 Phase 3·4에서 재고 차감과 쿠폰 발급의 동시성 문제를 해결했다.
@@ -288,9 +295,27 @@ void consume_notifyFails_propagatesException() {
 | JVM Live Thread | **~190 (지속)** | **178 (1분 내 복구)** | |
 | Error % | 0% | 0% | |
 
+### jp@gc — Transactions per Second
+
+- **동기 후처리**: 약 40 TPS, 에러 없이 전 구간 지속 — 후처리 블로킹으로 스루풋이 제한됨
+
+![phase5-1 jmeter jp@gc](https://github.com/user-attachments/assets/a4abff3a-d264-4ce2-84d2-19e6c80d5b27)
+
+- **Kafka 비동기**: 약 370 TPS, 동기 대비 ~9배 — 후처리를 Consumer에 분리해 주문 API가 즉시 반납됨
+
+![phase5-2 jmeter jp@gc](https://github.com/user-attachments/assets/b488a3cc-5d50-4b6a-bbbd-d46a6d8743c6)
+
 ---
 
 ## 3-3. Grafana 모니터링
+
+- 동기 후처리
+
+![phase5-1 grafana](https://github.com/user-attachments/assets/e11067f1-80ed-4e76-a15a-8e7122f9b676)
+
+- Kafka 비동기
+
+![phase5-2 grafana](https://github.com/user-attachments/assets/7e9e0603-81eb-4675-8362-02737d145c6f)
 
 ### 응답시간 P99 비교
 
@@ -298,8 +323,6 @@ void consume_notifyFails_propagatesException() {
 |------|-----|
 | 동기 후처리 (`/sync-post`) | 4초 후반 ~ 5초 중반 |
 | Kafka 비동기 (`/async-post`) | **105ms** |
-
-<!-- 스크린샷: Phase 5 P99 비교 패널 -->
 
 ---
 
@@ -315,8 +338,6 @@ void consume_notifyFails_propagatesException() {
 - DB 커넥션은 저장 직후 반납된다
   후처리를 Consumer가 담당하므로 주문 API 스레드는 커넥션을 오래 점유하지 않는다
 
-<!-- 스크린샷: Phase 5 HikariCP 패널 (동기 / 비동기) -->
-
 ---
 
 ### Kafka Consumer Lag
@@ -330,8 +351,6 @@ Consumer 1개가 `notify(150ms) + record(100ms)` = 250ms/건을 처리하므로
 이것이 Kafka의 핵심 가치다.
 **주문 API(Producer)는 Consumer 처리 속도에 전혀 영향받지 않는다.**
 Consumer는 자신의 속도대로 처리하고, 테스트 종료 후 적체된 메시지를 소진한다.
-
-<!-- 스크린샷: Phase 5 Consumer Lag 패널 -->
 
 ---
 
