@@ -16,16 +16,16 @@ Phase 3·4에서 재고 차감과 쿠폰 발급의 동시성 문제를 해결했
 
 이 후처리를 **동기로 처리하면 두 가지 문제**가 발생한다.
 
-**문제 1 — 응답 시간 증폭**
+**문제 1. 응답 시간 증폭**
 알림(150ms) + 정산(100ms) = 250ms가 주문 API 응답 시간에 직접 합산된다.
 100명이 동시에 주문하면 각 스레드가 250ms씩 Tomcat 스레드를 점유하고,
 뒤에 오는 요청은 스레드가 반납될 때까지 대기한다.
 이 큐잉 효과로 P99가 수초 단위까지 증폭된다.
 
-**문제 2 — 장애 전파**
+**문제 2. 장애 전파**
 `@Transactional` 메서드 안에서 알림 서비스가 예외를 던지면
 Spring이 트랜잭션 전체를 롤백한다.
-알림 서버 장애 → 주문 실패. 독립적이어야 할 두 도메인이 결합된 것이다.
+알림 서버 장애가 주문 실패로 이어진다. 독립적이어야 할 두 도메인이 결합된 것이다.
 
 Phase 5의 목표는 다음과 같다.
 1. 동기 후처리 → 응답 시간 증폭과 커넥션 풀 포화를 수치로 재현한다
@@ -36,7 +36,7 @@ Phase 5의 목표는 다음과 같다.
 
 ## 2-1. 핵심 흐름 비교
 
-**문제 재현 — 동기 후처리 (`POST /orders/sync-post`)**
+**문제 재현. 동기 후처리 (`POST /orders/sync-post`)**
 
 ```
 주문 요청
@@ -53,7 +53,7 @@ DB 커넥션이 notify + record 실행 동안 점유된다.
 Hibernate는 트랜잭션 시작 시점에 커넥션을 즉시 획득하고
 `AFTER_TRANSACTION` 모드로 커밋 완료 시까지 반환하지 않기 때문이다.
 
-**해결 — Kafka 비동기 후처리 (`POST /orders/async-post`)**
+**해결. Kafka 비동기 후처리 (`POST /orders/async-post`)**
 
 ```
 주문 요청
@@ -140,7 +140,7 @@ public void record(OrderCreatedEvent event) {
 }
 ```
 
-at-least-once + 멱등성을 선택한 근거:
+at-least-once + 멱등성을 선택한 근거는 다음과 같다.
 - exactly-once는 구현 복잡도가 높다 (Kafka 트랜잭션 API + 모든 Consumer 정렬)
 - 정산처럼 "한 번만 처리해야 하는" 요구사항은 Consumer 측 멱등성만으로 충분히 보장된다
 - 이미 Kafka 클라이언트 수준에서 idempotent producer(`enable.idempotence=true`)로
