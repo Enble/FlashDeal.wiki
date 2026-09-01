@@ -1,3 +1,5 @@
+> **Phase 6 — Spring AI 기반 이상 주문 탐지**
+
 # 1. 개요
 
 Phase 1-5는 "문제를 수치로 재현하고 기술을 도입해 개선을 측정한다"는 흐름으로 진행했다.
@@ -25,8 +27,6 @@ Phase 6의 구현 범위:
 1. 룰 기반 이상 탐지 — Kafka Consumer 내에서 주문 패턴을 검사한다
 2. Spring AI 연동 — 이상 감지 시 OpenAI API를 호출해 자동 리포트를 생성한다
 3. AI 파이프라인 격리 — AI 호출 실패가 주문 완료 흐름에 영향을 주지 않도록 한다
-
----
 
 # 2. 구현
 
@@ -99,8 +99,7 @@ public class AnomalyDetectionService {
 }
 ```
 
-**임계값 선정 근거**:
-플래시 세일은 1인 1회 구매가 원칙이다.
+**임계값 선정 근거**: 플래시 세일은 1인 1회 구매가 원칙이다.
 10분 내 동일 회원 2건 이상 주문은 스캘핑·다중 계정 어뷰징 의심 패턴으로 판단하기에 충분하다.
 
 ## 2-3. Spring AI 연동 — AiReportGenerator
@@ -167,7 +166,7 @@ spring:
 
 기본값을 `dummy`로 설정한 이유: 빈 문자열이면 `@ConditionalOnProperty` 조건에 따라 Spring AI 빈이
 생성되지 않아 애플리케이션 기동 자체가 실패할 수 있다.
-`dummy` 문자열은 빈을 생성하지만 실제 API 호출 시점에만 인증 에러가 발생한다.
+`dummy` 문자열은 빈을 정상적으로 생성하지만, 실제 API 호출 시점에만 인증 에러가 발생한다.
 
 ## 2-4. Spring AI vs 직접 HTTP 호출
 
@@ -244,8 +243,6 @@ List<Order> findRecentOrdersByMemberId(@Param("memberId") Long memberId,
 
 `@EntityGraph`로 `product`를 쿼리 시점에 즉시 로딩한다.
 쿼리가 반환된 이후에는 트랜잭션 없이도 `order.getProduct()`에 안전하게 접근할 수 있다.
-
----
 
 # 3. 검증
 
@@ -367,11 +364,8 @@ void findById_notFound() throws Exception {
 | `AnomalyDetectionServiceTest` (3건) | PASS |
 | `AnomalyReportControllerTest` (3건) | PASS |
 
-Phase 6는 성능 개선이 목적이 아니므로 JMeter 부하 테스트를 수행하지 않는다.
 이상 탐지와 AI 호출은 Consumer 내에서 처리되므로 주문 API의 응답 경로에 포함되지 않는다.
 "AI 파이프라인이 주문 흐름을 방해하지 않는가"는 아키텍처 설계(try-catch 격리)와 단위 테스트 수준에서 확인한다.
-
----
 
 # 4. 한계와 개선 여지
 
@@ -386,8 +380,6 @@ Phase 6는 성능 개선이 목적이 아니므로 JMeter 부하 테스트를 �
 | **재시도** | 없음 | `@Retryable` + 지수 백오프 |
 | **비용 모니터링** | 없음 | `response.getMetadata().getUsage()`로 토큰 사용량 로깅 |
 | **입력 압축** | 없음 | 주문 건수 상한, 오래된 주문 요약 후 전달 |
-
----
 
 # 5. 배운 점
 
@@ -423,8 +415,6 @@ Kafka의 DLT 격리, Phase 3의 Redis 복구 재시도와 동일한 철학이다
 
 이 패턴은 실제 이상 탐지 시스템에서도 표준적으로 사용된다.
 "1차 필터(룰 엔진) → 2차 분류(ML/LLM)"의 계층 구조가 그것이다.
-
----
 
 # 6. 참고 자료
 
