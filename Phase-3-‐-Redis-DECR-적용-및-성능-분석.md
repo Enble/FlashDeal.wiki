@@ -1,3 +1,5 @@
+> **Phase 3 — Redis DECR 원자 연산으로 DB 락 병목 해소**
+
 # 1. 개요
 
 Phase 3의 목표는 두 가지다.
@@ -7,8 +9,6 @@ Phase 3의 목표는 두 가지다.
 
 Phase 2가 "락으로 정합성을 지킬 수 있다"는 증명이었다면,
 Phase 3는 "락 없이도 원자성을 보장할 수 있고 성능 비용이 없다"는 것을 측정으로 확인한다.
-
----
 
 # 2. 구현 — Redis DECR 적용
 
@@ -94,8 +94,6 @@ Redis 실행 스레드:
 read-modify-write가 Redis 내부에서 원자적으로 완료되므로,
 DB의 SELECT FOR UPDATE처럼 외부 락 메커니즘 없이도 정합성이 유지된다.
 
----
-
 # 3. 검증
 
 ## 3-1. 방법 1 — 동시성 통합 테스트 (`OrderConcurrencyTest`)
@@ -118,8 +116,6 @@ DB 주문 건수     : 100
 재고(100개)를 초과하는 요청은 DECR 후 음수가 되는 즉시 INCR 복구 + OutOfStockException으로 거부됐다.
 주문 건수 = Redis 차감량 = 초기 재고 — 오버셀 없음.
 
----
-
 ## 3-2. 방법 2 — JMeter 부하 테스트
 
 **설정**: 스레드 200 / Ramp-up 5s / Loop 10회 (총 2,000 요청) / 재고 10,000개
@@ -132,16 +128,12 @@ DB 주문 건수     : 100
 | Average 응답시간 | 734 ms | 2,075 ms | **44 ms** | -98% |
 | Error % | 82.95% | 0% | **0%** | 유지 ✅ |
 
----
-
 ### jp@gc - Transactions per Second 결과
 
 - 성공 트랜잭션이 완만히 상승하며 평균 **405 TPS** 유지
 - 실패 0 — 에러 없는 안정적인 처리
 
 ![phase3-jpgc](https://github.com/user-attachments/assets/a4f7d104-2596-41db-9a49-b1324bcbc6f6)
-
----
 
 ## 3-3. 방법 3 — Grafana 모니터링
 
@@ -155,8 +147,6 @@ Grafana는 Prometheus 15초 스크레이프 창 안에서의 순간 최대값을
 총 요청 2,000건이 약 5초에 집중되면, 15초 창으로 평균을 내면 실제보다 낮게 측정된다.
 
 ![phase3-grafana](https://github.com/user-attachments/assets/e55cbb86-40cc-40d0-8910-6375355ab955)
-
----
 
 ### HTTP Response Time
 
@@ -173,8 +163,6 @@ Grafana는 Prometheus 15초 스크레이프 창 안에서의 순간 최대값을
 > Tomcat 큐 대기 자체도 크게 줄었음을 의미한다 — HikariCP 병목이 제거되면서 서블릿 스레드가 빠르게 회전하기 때문이다.
 
 <!-- 스크린샷: HTTP Response Time 패널 (Phase 3) -->
-
----
 
 ### HikariCP Connections
 
@@ -194,8 +182,6 @@ INSERT는 수 ms 내에 완료되므로 커넥션이 극히 짧게 보유된다.
 
 <!-- 스크린샷: HikariCP Connections 패널 (Phase 3) -->
 
----
-
 ### HikariCP Connection Acquire Time (ms)
 
 | 지표 | Phase 2 | Phase 3 |
@@ -210,15 +196,11 @@ avg 1.27ms는 실제 운영 구간에서 커넥션 획득에 대기가 거의 �
 
 <!-- 스크린샷: HikariCP Acquire Time 패널 (Phase 3) -->
 
----
-
 ### HTTP Error Rate
 
 - **0%** — 정합성 보장 상태에서 에러 없음
 
 <!-- 스크린샷: HTTP Error Rate 패널 (Phase 3) -->
-
----
 
 ### JVM CPU Usage
 
@@ -234,8 +216,6 @@ Phase 3에서는 락 대기 없이 실제 연산(Redis 요청, DB INSERT, 직렬
 처리량 대비 CPU 사용률이 오른 것이 아니라, **응답이 빨라지면서 같은 시간에 더 많은 요청을 처리한 결과**다.
 
 <!-- 스크린샷: JVM CPU Usage 패널 (Phase 3) -->
-
----
 
 # 4. 측정 결과 해석
 
@@ -266,8 +246,6 @@ Phase 3의 구조:
 커넥션을 쥐고 있는 시간이 수백 ms → 수 ms로 줄었다.
 TPS = 커넥션 수 / 트랜잭션 소요 시간이므로, 분모가 줄어든 만큼 TPS가 올라간다.
 
----
-
 ## 4-2. TPS가 Phase 1보다 높아진 이유
 
 Phase 1은 정합성은 없었지만 락이 없어 TPS 177.7/s였다.
@@ -284,8 +262,6 @@ Phase 3에서 이 제약이 모두 사라졌다:
 
 결과적으로 "락도 없고 에러도 없는" 이상적인 구조에서 Phase 1보다 높은 TPS가 나왔다.
 
----
-
 ## 4-3. 전 단계 비교 요약
 
 | 지표 | Phase 1 (오버셀) | Phase 2 (DB lock) | Phase 3 (Redis) |
@@ -298,8 +274,6 @@ Phase 3에서 이 제약이 모두 사라졌다:
 | HikariCP Pending 피크 | ≈ 0 | 187 | **≈ 0** |
 | 데이터 정합성 | 불일치 | 일치 | **일치** |
 
----
-
 # 5. DECR만으로 발생하는 불일치 문제와 해결
 
 ## 5-1. Redis 내부 DECR/INCR 사이의 원자성 결여
@@ -310,9 +284,9 @@ Phase 3에서 이 제약이 모두 사라졌다:
 // 기존 구현 (2 commands)
 Long remaining = redisTemplate.opsForValue().decrement(key, quantity);  // ① DECR
 if (remaining < 0) {
-    redisTemplate.opsForValue().increment(key, quantity);               // ② INCR 보상
+        redisTemplate.opsForValue().increment(key, quantity);               // ② INCR 보상
     return false;
-}
+            }
 ```
 
 이 구조에는 두 가지 결함이 있다.
@@ -328,7 +302,7 @@ if (remaining < 0) {
 
 DECR와 INCR는 별개의 TCP 왕복으로 처리된다.
 ① 직후 앱이 죽으면 ②가 실행되지 않고 Redis 재고는 음수로 남는다.
-이 상태에서는 재고가 있어도 항상 음수 → 항상 OutOfStockException.
+이 상태에서는 재고가 있어도 항상 음수이므로 항상 OutOfStockException이 발생한다.
 
 **결함 B: 중간 상태 노출**
 
@@ -359,16 +333,14 @@ Java 코드는 script 실행 결과만 판단한다:
 
 ```java
 public boolean decrease(Long productId, int quantity) {
-    Long result = redisTemplate.execute(
-            DECREASE_STOCK_SCRIPT,
-            List.of(stockKey(productId)),
-            String.valueOf(quantity)
-    );
-    return result != null && result >= 0;
+  Long result = redisTemplate.execute(
+          DECREASE_STOCK_SCRIPT,
+          List.of(stockKey(productId)),
+          String.valueOf(quantity)
+  );
+  return result != null && result >= 0;
 }
 ```
-
----
 
 ## 5-2. DB-Redis 크로스 시스템 불일치
 
@@ -399,18 +371,18 @@ Spring은 트랜잭션 완료 시점에 호출되는 콜백 인터페이스를 �
 
 ```java
 if (TransactionSynchronizationManager.isSynchronizationActive()) {
-    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-        @Override
-        public void afterCompletion(int status) {
-            if (status == STATUS_ROLLED_BACK) {
-                stockService.increase(request.productId(), request.quantity());
-            }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+  @Override
+  public void afterCompletion(int status) {
+    if (status == STATUS_ROLLED_BACK) {
+      stockService.increase(request.productId(), request.quantity());
+    }
+  }
+});
         }
-    });
-}
 ```
 
-흐름:
+흐름은 다음과 같다.
 
 ```
 Redis DECR 성공 (stock: 100 → 99)
@@ -440,8 +412,6 @@ Redis DECR 성공 (stock: 100 → 99)
 >
 > — [TransactionSynchronizationManager Javadoc :: Spring Framework](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/transaction/support/TransactionSynchronizationManager.html)
 
----
-
 ### 검증 — DB 롤백 시 Redis 재고 복구 통합 테스트
 
 `OrderRollbackCompensationTest`: `@MockBean OrderRepository`로 DB INSERT 실패를 시뮬레이션한다.
@@ -458,15 +428,11 @@ assertThat(stockService.getStock(testProduct.getId())).isEqualTo(100L);  // 복�
 
 **테스트 결과**: PASS — Redis 재고가 초기값(100)으로 복구됨.
 
----
-
 ## 5-3. Redis 영속성 — AOF 활성화
 
 초기 구성(`--appendonly no`)은 Redis를 순수 인메모리 모드로 실행한다.
 Redis 프로세스가 크래시되면 메모리의 재고 데이터가 전부 사라지고,
 앱이 재시작되기 전까지 DataInitializer가 실행되지 않아 재고 키 자체가 없는 상태가 된다.
-
----
 
 ### Redis가 인메모리 DB임에도 영속성을 가질 수 있는 이유
 
@@ -504,8 +470,6 @@ fsync 정책 (`appendfsync`):
 
 > 출처: [Redis Persistence — Redis 공식 문서](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
 
----
-
 ### 적용 — docker-compose.yml
 
 ```yaml
@@ -527,8 +491,6 @@ redis:
 - `volumes: redis-data:/data`: Docker 볼륨을 `/data`에 마운트 (Redis의 AOF 기본 저장 경로)
 
 > 추가 참고: [Redis Latency Optimization — Redis 공식 문서](https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/)
-
----
 
 ### DataInitializer와의 관계 — 보호 범위 명확화
 
@@ -552,8 +514,6 @@ AOF가 보호하는 시나리오와 그렇지 않은 시나리오가 다르다.
 이 프로젝트에서 앱 재시작 시 재고를 초기화하는 것은 테스트/데모 환경의 의도된 설계다.
 실제 프로덕션이라면 DataInitializer에서 Redis 키 존재 여부를 먼저 확인하고,
 키가 없을 때만 DB stockQuantity로 초기화해야 한다.
-
----
 
 ## 5-4. DB `stockQuantity` — 설계 결정 명시화
 
@@ -593,8 +553,6 @@ Redis를 도입한 이유인 "DB 락 없이 원자 처리"가 의미를 잃는�
 이 프로젝트에서는 JMeter 부하 테스트 직후 DB `stockQuantity`는 초기값(10,000)을 그대로 유지한다.
 이는 설계상 문제가 아니라 "Redis가 실시간 재고를 소유한다"는 결정의 결과다.
 
----
-
 ## 5-5. `increase()` 재시도 — @Retryable 적용
 
 `afterCompletion()` 콜백에서 호출되는 `increase()`가 Redis 일시 장애로 실패하면 재고 누수가 발생한다.
@@ -615,8 +573,6 @@ AOF로 Redis가 자동 복구되는 구간 동안 재시도(100ms → 200ms)로 
 단순히 INCR 한 번을 위해 Kafka를 도입하는 것은 오버엔지니어링이다.
 Kafka는 주문 이벤트 비동기 처리, 다운스트림 서비스 연동 같은 더 큰 목적이 있을 때 도입한다.
 
----
-
 ### 적용
 
 ```java
@@ -626,13 +582,13 @@ Kafka는 주문 이벤트 비동기 처리, 다운스트림 서비스 연동 같
         backoff = @Backoff(delay = 100, multiplier = 2.0)
 )
 public void increase(Long productId, int quantity) {
-    redisTemplate.opsForValue().increment(stockKey(productId), quantity);
+  redisTemplate.opsForValue().increment(stockKey(productId), quantity);
 }
 
 @Recover
 public void recoverIncrease(Exception e, Long productId, int quantity) {
-    log.error("[재고 복구 최종 실패] stock:{} +{}개 복구 불가. 수동 확인 필요. cause={}",
-              productId, quantity, e.getMessage());
+  log.error("[재고 복구 최종 실패] stock:{} +{}개 복구 불가. 수동 확인 필요. cause={}",
+          productId, quantity, e.getMessage());
 }
 ```
 
@@ -640,27 +596,23 @@ public void recoverIncrease(Exception e, Long productId, int quantity) {
 재고 누수는 여전히 발생하지만 ERROR 로그로 가시화되어 수동 대응이 가능하다.
 `@Retryable`은 AOP 기반이므로 `@EnableRetry`가 활성화된 Spring 컨텍스트가 필요하다.
 
----
-
 ### 검증 — @Retryable 동작 통합 테스트 (`StockServiceRetryTest`)
 
 ```java
 // 첫 번째 실패 → 재시도 성공
 given(valueOps.increment(anyString(), anyLong()))
-    .willThrow(new RuntimeException("일시 오류")).willReturn(100L);
+        .willThrow(new RuntimeException("일시 오류")).willReturn(100L);
 assertThatNoException().isThrownBy(() -> stockService.increase(1L, 1));
 verify(valueOps, times(2)).increment("stock:1", 1L);
 
 // 3회 모두 실패 → @Recover 호출, 예외 전파 없음
 given(valueOps.increment(anyString(), anyLong()))
-    .willThrow(new RuntimeException("Redis 다운"));
+        .willThrow(new RuntimeException("Redis 다운"));
 assertThatNoException().isThrownBy(() -> stockService.increase(1L, 1));
 verify(valueOps, times(3)).increment("stock:1", 1L);
 ```
 
 **테스트 결과**: PASS — 재시도 성공 및 `@Recover` 호출 동작 모두 검증됨.
-
----
 
 # 6. 참고 자료
 
